@@ -22,3 +22,5 @@ Read [WORKSPACE-2.2.md](WORKSPACE-2.2.md) for setup, privacy, file limits and de
 ## 2.2.2 ImageKit configuration repair
 
 See [WORKSPACE-2.2.2.md](WORKSPACE-2.2.2.md).
+
+See [WORKSPACE-2.2.3.md](WORKSPACE-2.2.3.md) for ImageKit transport changes.

@@ -1,0 +1,7 @@
+# SYNAX 2.2.3 — ImageKit transport compatibility
+
+Based on the complete 2.2.2 project. IK_NETWORK means the outbound upload request threw before an HTTP response could be handled; it does not confirm a DNS failure or invalid credentials. Replace redirect:error with redirect:manual plus explicit rejection of all 3xx responses, and use an explicit AbortController timer. This applies to uploads, private delivery, and cleanup. No redirect is followed with credentials. Cloudflare announced redirect:error support on November 28, 2026; compatibility with the deployed runtime remains a possible cause, not a confirmed diagnosis.
+
+Safe exception categories: IK_NETWORK_REDIRECT, _DNS, _TLS, _CONTEXT, _BODY, _RUNTIME, _OTHER; IK_REDIRECT for returned 3xx; IK_TIMEOUT for cancellation. Categories are heuristic, not proof of the underlying fault. No raw exceptions or API keys are returned or logged. Do not automatically retry ambiguous uploads because the provider may already have accepted the original request. Check ImageKit Media Library before retrying.
+
+All existing bindings and keep_vars are retained. Images remain private and hosted; other attachments continue using P2P. No database reset or credential change required. Node 22.16.0: 74 offline tests passed, including mocked redirect rejection, timeout and error classification. Production build and live Worker/ImageKit network requests not verified.

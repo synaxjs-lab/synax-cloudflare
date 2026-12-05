@@ -1,3 +1,5 @@
 SYNAX 2.2.1: Node 22.16.0, 70 offline tests passed (including mocked diagnostic errors). Production build and live deployment not tested.
 
 2.2.2: Node 22.16.0 offline suite: 72 passed, 0 failed. Live upload and production build not verified.
+
+2.2.3: Node 22.16.0 offline suite: 74 passed, 0 failed. Mocked transport tests passed. Production build and live upload unverified.

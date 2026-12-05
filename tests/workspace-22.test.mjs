@@ -73,7 +73,7 @@ test('upload diagnostics distinguish rejection, transport and privacy failure wi
   await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_HTTP_'+status&&!e.message.includes('sensitive upstream text')&&!e.message.includes(cfg.secret));
  }
  globalThis.fetch=async()=>{throw new Error('sensitive upstream text');};
- await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_NETWORK'&&!e.message.includes('sensitive upstream text'));
+ await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_NETWORK_OTHER'&&!e.message.includes('sensitive upstream text'));
  globalThis.fetch=async()=>Response.json({fileId:'123456789abc',filePath:path,fileType:'image',isPrivateFile:false});
  await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_PRIVATE_CONFIRM');
  }finally{globalThis.fetch=old;}
@@ -99,4 +99,24 @@ test('upload diagnostics distinguish rejection, transport and privacy failure wi
   assert.equal(config.vars.IMAGEKIT_URL_ENDPOINT,'https://ik.imagekit.io/dkwqndemi');
   assert.ok(!('IMAGEKIT_PRIVATE_KEY' in config.vars));
   assert.ok(!read('wrangler.jsonc').includes('REPLACE_WITH_D1_DATABASE_ID'));
+ });
+
+ test('ImageKit uses manual redirect rejection and an explicit abort controller',async()=>{
+  const old=globalThis.fetch;let calls=0;
+  try{
+   globalThis.fetch=async(url,init)=>{calls++;assert.equal(init.redirect,'manual');assert.ok(init.signal instanceof AbortSignal);return new Response(null,{status:307,headers:{location:'https://example.invalid/redirect'}});};
+   await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_REDIRECT');assert.equal(calls,1);
+   await assert.rejects(()=>fetchImageKit(cfg,path),e=>e.code==='IK_REDIRECT');assert.equal(calls,2);
+  }finally{globalThis.fetch=old;}
+ });
+ test('ImageKit uses fixed safe transport diagnostics rather than exposing error details',async()=>{
+  const old=globalThis.fetch;
+  try{
+   for(const [detail,category] of [['DNS resolve failed','DNS'],['TLS certificate failed','TLS'],['I/O objects created in a different request','CONTEXT'],['invalid multipart body','BODY'],['AbortSignal.timeout is not a function','RUNTIME']]){
+    globalThis.fetch=async()=>{throw new Error(detail+' '+cfg.secret);};
+    await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_NETWORK_'+category&&!e.message.includes(cfg.secret)&&!e.message.includes(detail));
+   }
+   globalThis.fetch=async()=>{throw new DOMException('aborted','AbortError');};
+   await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_TIMEOUT');
+  }finally{globalThis.fetch=old;}
  });

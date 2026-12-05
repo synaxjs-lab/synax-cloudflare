@@ -23,6 +23,30 @@ export function imageKitConfig(env:any){
 }
 export type ImageKitConfig=NonNullable<ReturnType<typeof imageKitConfig>>;
 const authorization=(cfg:ImageKitConfig)=>'Basic '+btoa(cfg.secret+':');
+// Manual redirects are supported by older Workers runtimes. Never forward the
+// private Authorization header to a redirect destination. Use a local timer
+// rather than AbortSignal.timeout to avoid depending on that static method.
+async function imageKitRequest(url:string,init:RequestInit,timeoutMs:number):Promise<Response>{
+ const controller=new AbortController();
+ let timedOut=false;
+ const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
+ try {
+   const response=await fetch(url,{...init,signal:controller.signal,redirect:'manual'});
+   if(response.status>=300&&response.status<400){
+     try{await response.body?.cancel();}catch{}
+     throw new ImageKitUploadError('IK_REDIRECT','ImageKit returned an unexpected redirect (HTTP '+response.status+'). No credentials were forwarded.');
+   }
+   return response;
+ } catch(error){
+   if(error instanceof ImageKitUploadError)throw error;
+   if(timedOut||(error instanceof Error&&['AbortError','TimeoutError'].includes(error.name)))throw new ImageKitUploadError('IK_TIMEOUT','ImageKit request timed out. Check the Media Library before retrying an upload.');
+   // Classify locally; never log raw exception text or authorization headers.
+   const detail=error instanceof Error?error.message:'';
+   const category=/redirect/i.test(detail)?'REDIRECT':/dns|resolve|name resolution/i.test(detail)?'DNS':/tls|ssl|certificate/i.test(detail)?'TLS':/context|different request|outside.*request|I\/O objects/i.test(detail)?'CONTEXT':/formdata|multipart|body|blob/i.test(detail)?'BODY':/abortsignal|not a function|unsupported|not implemented/i.test(detail)?'RUNTIME':'OTHER';
+   console.warn('SYNAX ImageKit request exception category:',category);
+   throw new ImageKitUploadError('IK_NETWORK_'+category,'ImageKit request failed before an HTTP response ('+category+'). Check Worker logs.');
+ } finally {clearTimeout(timer);}
+}
 export async function uploadImageKit(cfg:ImageKitConfig,id:string,bytes:Uint8Array,mime:string){
  if(!validId(id)||!bytes.length||bytes.length>IMAGE_UPLOAD_LIMIT||!extensions[mime]||rasterMime(bytes)!==mime)throw new ImageKitUploadError('IK_IMAGE','Unsupported image data. Try a standard JPG or PNG.');
  const name='synax_'+id.replace(/-/g,'')+'.'+extensions[mime];
@@ -31,9 +55,7 @@ export async function uploadImageKit(cfg:ImageKitConfig,id:string,bytes:Uint8Arr
  body.append('file',new Blob([new Uint8Array(bytes)],{type:mime}),name);
  body.append('fileName',name);body.append('folder','/synax');body.append('isPrivateFile','true');
  body.append('useUniqueFileName','false');body.append('overwriteFile','false');body.append('responseFields','isPrivateFile');
- let response:Response;
- try {response=await fetch('https://upload.imagekit.io/api/v1/files/upload',{method:'POST',headers:{Authorization:authorization(cfg)},body,signal:AbortSignal.timeout(85000),redirect:'error'});}
- catch (error) {const timeout=error instanceof Error && ['AbortError','TimeoutError'].includes(error.name);throw new ImageKitUploadError(timeout?'IK_TIMEOUT':'IK_NETWORK',timeout?'ImageKit did not respond in time. Retry the image.':'Worker could not connect to ImageKit.');}
+ const response=await imageKitRequest('https://upload.imagekit.io/api/v1/files/upload',{method:'POST',headers:{Authorization:authorization(cfg)},body},85000);
  if(!response.ok) {
    const status=response.status;
    const hint=status===401?'Check that IMAGEKIT_PRIVATE_KEY contains the actual private API key.':status===403?'Check ImageKit key upload permissions and account restrictions.':status===429?'ImageKit rate limit reached. Retry later.':status===413?'Image exceeds the provider upload limit.':status===400?'ImageKit rejected the upload parameters or image data.':status>=500?'ImageKit upstream service error. Retry later.':'Check ImageKit account limits and upload settings.';
@@ -54,7 +76,7 @@ export async function signedImageKitUrl(cfg:ImageKitConfig,path:string,now=Date.
 }
 export async function fetchImageKit(cfg:ImageKitConfig,path:string){
  const url=await signedImageKitUrl(cfg,path);
- const r=await fetch(url,{signal:AbortSignal.timeout(30000),redirect:'error',headers:{Accept:'image/jpeg,image/png,image/webp,image/gif,image/avif'}});
+ const r=await imageKitRequest(url,{headers:{Accept:'image/jpeg,image/png,image/webp,image/gif,image/avif'}},30000);
  if(!r.ok)throw new Error('ImageKit delivery failed.');
  if(Number(r.headers.get('content-length')||0)>IMAGE_UPLOAD_LIMIT||!r.body)throw new Error('ImageKit response too large or empty.');
  const reader=r.body.getReader();let size=0;const chunks:Uint8Array[]=[];
@@ -65,6 +87,6 @@ export async function fetchImageKit(cfg:ImageKitConfig,path:string){
 }
 export async function removeImageKit(cfg:ImageKitConfig,fileId:string){
  if(!/^[A-Za-z0-9_-]{8,128}$/.test(fileId))throw new Error('Invalid ImageKit file ID.');
- const r=await fetch('https://api.imagekit.io/v1/files/'+fileId,{method:'DELETE',headers:{Authorization:authorization(cfg)},signal:AbortSignal.timeout(10000),redirect:'error'});
+ const r=await imageKitRequest('https://api.imagekit.io/v1/files/'+fileId,{method:'DELETE',headers:{Authorization:authorization(cfg)}},10000);
  if(!r.ok&&r.status!==404)throw new Error('ImageKit cleanup failed.');
 }
