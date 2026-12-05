@@ -1,6 +1,8 @@
 // Fixed, idempotent D1 migrations. No data deletion, password reset or user input.
-export const requiredTables = ["synax_state", "synax_sessions", "synax_messages", "synax_user_usage", "synax_chat_settings", "synax_call_signals", "synax_uploads", "synax_upload_parts", "synax_login_attempts", "synax_media_reservations", "synax_workspace_status", "synax_workspace_games"] as const;
+export const requiredTables = ["synax_state", "synax_sessions", "synax_messages", "synax_user_usage", "synax_chat_settings", "synax_call_signals", "synax_uploads", "synax_upload_parts", "synax_login_attempts", "synax_media_reservations", "synax_workspace_status", "synax_workspace_games", "synax_transfer_approvals"] as const;
 export const schemaStatements = [
+  "CREATE TABLE IF NOT EXISTS synax_transfer_approvals (\n id TEXT PRIMARY KEY, sender TEXT NOT NULL CHECK(sender IN ('person_1','person_2')),\n name TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('direct','stored')),\n state TEXT NOT NULL CHECK(state IN ('pending','approved','uploading','consumed','cancelled')),\n expires_at INTEGER NOT NULL\n)",
+  "CREATE INDEX IF NOT EXISTS synax_transfer_approvals_expiry ON synax_transfer_approvals(expires_at)",
   "CREATE TABLE IF NOT EXISTS synax_workspace_status (user_id TEXT PRIMARY KEY CHECK(user_id IN ('person_1','person_2')), activity TEXT NOT NULL DEFAULT '', privacy TEXT NOT NULL DEFAULT 'exact', focus_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS synax_workspace_games (kind TEXT PRIMARY KEY, version INTEGER NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS synax_state (\n  id TEXT PRIMARY KEY,\n  state TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)",

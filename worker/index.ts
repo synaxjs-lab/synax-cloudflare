@@ -15,6 +15,9 @@ interface Env {
   // Cloudflare TURN credentials must be stored as Worker Secrets.
   CLOUDFLARE_TURN_KEY_ID?: string;
   CLOUDFLARE_TURN_API_TOKEN?: string;
+  SYNAX_IMAGE_CLOUD_NAME?: string;
+  SYNAX_IMAGE_API_KEY?: string;
+  SYNAX_IMAGE_API_SECRET?: string;
 }
 
 // Never share a pending D1/DO I/O promise between Worker requests.
@@ -73,7 +76,7 @@ export default {
       return withCloudflareRuntime(env, ctx, async () => {
       try {
       await checkSchema(env);
-      if (url.pathname.startsWith('/api/workspace/')) return await handleWorkspace(request, env);
+      if (url.pathname.startsWith('/api/workspace/')) return await handleWorkspace(request, env, ctx);
       // Login is handled natively, with per-request D1 and credential bindings.
       if (request.method === 'POST' && (url.pathname === '/api/auth/login' || url.pathname === '/api/auth/admin-login')) {
         await ensureCloudflareDatabaseReady();

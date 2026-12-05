@@ -1,8 +1,17 @@
-Workspace 1.8 import-ready — verification for this revision
-- Node.js importer syntax check: PASS.
-- Focused chess-art tests: 3 passed, 1 skipped (upstream assets not imported).
-- Upstream repository and licensing metadata checked: Chessnut, Alexis Luengas, Apache 2.0.
-- Actual upstream artwork import: NOT RUN; download inaccessible here.
-- Production build, full regression suite and live Cloudflare gameplay: NOT RUN for this revision.
-- Existing backend unchanged.
-- Archive contains prior 1.7 SVG fallback artwork; run npm run import:chess-art before deployment.
+SYNAX Workspace 2.0
+Offline test suite: PASS
+1..55
+# tests 55
+# suites 0
+# pass 55
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 729.6552
+
+TypeScript transpilation syntax check: {"files":51,"errors":[]}
+Production build: NOT VERIFIED; dependencies unavailable or build failed
+sh: 1: vite: Permission denied
+
+Live WebRTC transfers, Cloudinary uploads, live multiplayer, full typechecking and browser performance profiling: not performed.

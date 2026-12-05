@@ -828,58 +828,33 @@ export const ApiService = {
     file: File | Blob,
     originalName?: string,
     onProgress?: (progress: number) => void,
+    approvalId?:string,
   ): Promise<{ fileUrl: string; fileName: string; fileSize: number }> {
     const token = ApiService.getToken();
     if (!token) throw new Error('Not authenticated');
     const fileName = originalName || (file as File).name || 'upload.bin';
 
-    if (file.size > 5 * 1024 * 1024) throw new Error('For files above 5 MB, choose Direct file transfer. Both users must be online; available device storage determines the maximum size.');
-    if (onProgress) {
-      return await new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/upload', true);
-        xhr.timeout = 120_000;
-        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-        xhr.setRequestHeader('X-Synax-File-Name', encodeURIComponent(fileName));
-        xhr.responseType = 'json';
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
-            onProgress(Math.max(0, Math.min(100, (event.loaded / event.total) * 100)));
-          }
-        };
-        xhr.onerror = () => reject(new Error('Network error while uploading media.'));
-        xhr.ontimeout = () => reject(new Error('Media upload timed out.'));
-        xhr.onload = () => {
-          const data: any = xhr.response && typeof xhr.response === 'object'
-            ? xhr.response
-            : (() => {
-                try { return JSON.parse(xhr.responseText || '{}'); } catch { return {}; }
-              })();
-          if (xhr.status >= 200 && xhr.status < 300) {
-            onProgress(100);
-            resolve(data);
-          } else {
-            reject(new Error(data?.error || `File upload failed (HTTP ${xhr.status})`));
-          }
-        };
-        xhr.send(file);
-      });
-    }
-
-    const res = await apiFetch('/api/upload', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': file.type || 'application/octet-stream',
-        'X-Synax-File-Name': encodeURIComponent(fileName),
-      },
-      body: file,
-      cache: 'no-store',
+    if (!file.size || file.size > 5*1024*1024) throw new Error('Use Direct Transfer for files above 5 MB; choose a nonempty file.');
+    if (isVideoFile(file,fileName) && !String(file.type).startsWith('audio/')) throw new Error('Videos must use direct transfer.');
+    const mime = isImageFile(file,fileName) ? inferMediaMimeType(file,fileName,'image') : file.type || 'application/octet-stream';
+    return await new Promise((resolve,reject)=>{
+      const xhr=new XMLHttpRequest();let settled=false;let timer:ReturnType<typeof setTimeout>;
+      const finish=(err:Error|null,data?:any)=>{if(settled)return;settled=true;clearTimeout(timer);if(err)reject(err);else {onProgress?.(100);resolve(data);}};
+      const arm=(reason:string)=>{clearTimeout(timer);timer=setTimeout(()=>{finish(new Error(reason));xhr.abort();},120000);};
+      xhr.open('POST','/api/upload',true);
+      xhr.setRequestHeader('Authorization','Bearer '+token);
+      xhr.setRequestHeader('Content-Type',mime);
+      xhr.setRequestHeader('X-Synax-File-Name',encodeURIComponent(fileName.slice(0,180)));
+      if(approvalId)xhr.setRequestHeader('X-Synax-Approval-Id',approvalId);
+      xhr.responseType='json';
+      xhr.upload.onprogress=e=>{arm('Upload stalled for 2 minutes. Retry the attachment.');if(e.lengthComputable)onProgress?.(Math.min(99,Math.round(e.loaded/e.total*100)));};
+      xhr.upload.onload=()=>arm('Upload reached the server but storage did not confirm. Please retry.');
+      xhr.onerror=()=>finish(new Error('Network interrupted while uploading. Please retry.'));
+      xhr.onabort=()=>finish(new Error('Upload cancelled.'));
+      xhr.onload=()=>{const data=xhr.response;if(xhr.status>=200&&xhr.status<300&&data&&typeof data.fileUrl==='string'&&/^\/api\/media\/[a-f0-9-]{36}$/.test(data.fileUrl)&&data.fileSize===file.size)finish(null,data);else finish(new Error(data?.error||`Storage did not confirm the upload (HTTP ${xhr.status}).`));};
+      arm('Unable to start upload. Check your connection and retry.');
+      try{xhr.send(file);}catch(e){finish(e instanceof Error?e:new Error('Upload could not start.'));}
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'File upload failed');
-    return data;
   },
 
   // ==========================================

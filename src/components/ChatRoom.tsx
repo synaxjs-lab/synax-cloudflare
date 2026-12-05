@@ -1292,8 +1292,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
     socketService.sendTyping(Boolean(isTyping));
   }, []);
 
-  const handleUpload = async (file: File | Blob, name?: string, onProgress?: (progress: number) => void) => {
-    return await ApiService.uploadFile(file, name, onProgress);
+  const handleUpload = async (file: File | Blob, name?: string, onProgress?: (progress: number) => void, approvalId?:string) => {
+    return await ApiService.uploadFile(file, name, onProgress, approvalId);
   };
 
   const handleReact = useCallback(async (messageId: string, emoji: string) => {
@@ -1917,12 +1917,13 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
           paddingBottom: 'env(safe-area-inset-bottom)',
         }}
       >
-        <DirectTransfer ref={directTransferRef} disabled={shouldBlockMessagingForExpiredTime || !settings.featuresEnabled.messages || !settings.featuresEnabled.fileSharing || !settings.featuresEnabled.imageSharing || !settings.featuresEnabled.voiceMessages} />
+        <DirectTransfer ref={directTransferRef} disabled={shouldBlockMessagingForExpiredTime || !settings.featuresEnabled.messages} imageEnabled={settings.featuresEnabled.imageSharing} fileEnabled={settings.featuresEnabled.fileSharing} voiceEnabled={settings.featuresEnabled.voiceMessages} />
         <MessageComposer
           favoriteEmotes={personal.favorites}
           onSendMessage={handleSendMessage}
           onTyping={handleTyping}
           onUpload={handleUpload}
+          onApproveAttachment={(file)=>directTransferRef.current?.approveFile(file)??Promise.reject(new Error('Attachment approval is unavailable.'))}
           onDirectTransfer={(file,onProgress)=>directTransferRef.current?.sendFile(file,onProgress)??Promise.reject(new Error('Direct transfer is unavailable.'))}
           isExpired={shouldBlockMessagingForExpiredTime}
           settings={settings}

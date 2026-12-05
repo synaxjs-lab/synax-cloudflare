@@ -1,3 +1,5 @@
+import {claimStoredTransfer,finishStoredTransfer} from './worker/transfer-approval';
+import {imageHostConfig,rasterMime,uploadPrivateImage,privateDeliveryUrl} from './worker/image-host';
 import { validReaction } from './shared/personalization.ts';
 import { createSessionToken, validSessionToken, isSessionValid, validPassword, validLoginPassword, redactCredentials, safeMediaPath, reserveLoginAttempt } from './worker/security';
 import { d1RestFetch } from './worker/d1-rest';
@@ -1744,14 +1746,39 @@ export function createCloudflareHttpServer() {
     if (!runtime().db.settings.featuresEnabled.messages || ((req as any).timeStatus?.isExpired && runtime().db.settings.restrictionsOnExpire.disableMessaging)) { res.status(403).json({error:'Messaging disabled.'}); return; }
     let name = String(req.headers['x-synax-file-name'] || 'upload.bin');
     try { name = decodeURIComponent(name); } catch {}
-    const mime = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].toLowerCase();
+    let mime = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].toLowerCase();
+    const raster = rasterMime(buffer);
+    if (mime.startsWith('video/') || /\.(mp4|m4v|mov|webm|3gp|3gpp|avi|mkv)$/i.test(name) && !mime.startsWith('audio/')) { res.status(400).json({error:'Videos must use direct transfer.'}); return; }
+    if (raster || mime.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|heic|heif|bmp|tiff?)$/i.test(name)) {
+      if (!raster) { res.status(415).json({error:'Unsupported image. Use JPEG, PNG, WebP, GIF or AVIF, or choose direct transfer.'}); return; }
+      mime = raster;
+    }
     const feature = mime.startsWith('image/') || mime.startsWith('video/') ? 'imageSharing' : mime.startsWith('audio/') ? 'voiceMessages' : 'fileSharing';
     const restriction = feature === 'imageSharing' ? 'disableImages' : feature === 'voiceMessages' ? 'disableVoiceMessages' : 'disableFiles';
     if (!runtime().db.settings.featuresEnabled[feature] || ((req as any).timeStatus?.isExpired && runtime().db.settings.restrictionsOnExpire[restriction])) { res.status(403).json({error:'This type of media is disabled.'}); return; }
+    // Voice notes retain their existing chat path; all picked stored attachments
+    // require the partner's short-lived, single-use approval.
+    const approvalId=String(req.headers['x-synax-approval-id']||'');
+    const voiceNote=!approvalId&&mime.startsWith('audio/')&&/^voice_\d+\.webm$/.test(name);
+    const db=runtime().cloudflareEnv.SYNAX_DB;
+    if(!voiceNote){
+      try{if(!await claimStoredTransfer(db,(req as any).userId,approvalId,name.slice(0,180),mime,buffer.length,Date.now())){res.status(403).json({error:'A fresh recipient approval is required.'});return;}}
+      catch{res.status(503).json({error:'Unable to verify attachment approval.'});return;}
+    }
     try {
-      const fileUrl = await storeSmallMedia(buffer, mime, name);
-      res.json({fileUrl, fileName:name, fileSize:buffer.length});
-    } catch (error) { console.error('SYNAX media upload failed'); res.status(503).json({error:'Media unavailable. Check the file size or try again.'}); }
+      const config = mime.startsWith('image/') ? imageHostConfig(runtime().cloudflareEnv) : null;
+      let fileUrl: string;
+      if (config) {
+        const id=crypto.randomUUID();
+        if(!runtime().cloudflareEnv.SYNAX_MEDIA)throw new Error('Media metadata binding missing.');
+        const hosted=await uploadPrivateImage(config,id,buffer,mime);
+        // KV contains only a private provider reference, not the image bytes.
+        await runtime().cloudflareEnv.SYNAX_MEDIA.put(id,'external-image',{expirationTtl:30*86400,metadata:{...hosted,name:name.slice(0,180)}});
+        fileUrl='/api/media/'+id;
+      } else fileUrl=await storeSmallMedia(buffer,mime,name);
+      if(!voiceNote)await finishStoredTransfer(db,approvalId,true);
+      res.json({fileUrl,fileName:name.slice(0,180),fileSize:buffer.length});
+    } catch (error) { if(!voiceNote)try{await finishStoredTransfer(db,approvalId,false);}catch{} console.error('SYNAX media upload failed'); res.status(503).json({error:'Media storage or image host unavailable. Retry or use direct transfer.'}); }
   });
 
   app.use(express.json());
@@ -1762,6 +1789,16 @@ export function createCloudflareHttpServer() {
   // Cloudflare TURN key never leaves the Worker. If TURN is not configured, SYNAX
   // still returns public STUN servers so same-network calls continue to work.
   app.get('/api/call/ice-servers', requireUserAuth, async (_req: Request, res: Response) => {
+    const key=getConfiguredTurnKeyId(),token=getConfiguredTurnApiToken();
+    res.setHeader('Cache-Control','no-store');
+    if(key&&token&&/^[a-zA-Z0-9_-]+$/.test(key)){
+      try{
+        const r=await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${key}/credentials/generate-ice-servers`,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({ttl:3600}),signal:AbortSignal.timeout(6000)});
+        const data=await r.json() as any;
+        const servers=Array.isArray(data.iceServers)?data.iceServers.map((x:any)=>({...x,urls:(Array.isArray(x.urls)?x.urls:[x.urls]).filter((u:any)=>typeof u==='string'&&!/:53(?:\\?|$)/.test(u))})).filter((x:any)=>x.urls.length):[];
+        if(r.ok&&servers.length){res.json({iceServers:servers,turnConfigured:servers.some((x:any)=>x.urls.some((u:string)=>/^turns?:/.test(u))),expiresAt:Date.now()+3600000});return;}
+      }catch{}
+    }
     res.json({iceServers:FALLBACK_ICE_SERVERS,turnConfigured:false,expiresAt:Date.now()+300000});
   });
 
@@ -2594,12 +2631,23 @@ export function createCloudflareHttpServer() {
     const result = await runtime().cloudflareEnv.SYNAX_MEDIA?.getWithMetadata(String(req.params.id), 'arrayBuffer');
     if (!result?.value) { res.sendStatus(404); return; }
     const mime = String(result.metadata?.mime || 'application/octet-stream');
+    let bytes=result.value;
+    if(result.metadata?.provider==='cloudinary'){
+      try{
+        const cfg=imageHostConfig(runtime().cloudflareEnv);if(!cfg){res.sendStatus(503);return;}
+        const url=await privateDeliveryUrl(cfg,String(result.metadata.publicId),String(result.metadata.format));
+        const upstream=await fetch(url,{signal:AbortSignal.timeout(20000),redirect:'error'});
+        if(!upstream.ok){res.sendStatus(upstream.status===404?404:502);return;}
+        bytes=await upstream.arrayBuffer();
+        if(bytes.byteLength>5*1024*1024||rasterMime(new Uint8Array(bytes))!==mime){res.sendStatus(502);return;}
+      }catch{res.sendStatus(502);return;}
+    }
     res.setHeader('Content-Type', mime);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', 'private, no-store');
     if (mime === 'application/octet-stream') res.setHeader('Content-Disposition', 'attachment');
-    res.send(Buffer.from(result.value));
+    res.send(Buffer.from(bytes));
   });
 
   // ==========================================

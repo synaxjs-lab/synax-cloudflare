@@ -319,6 +319,11 @@ class SocketService {
     });
   }
 
+  async sendDirectSignal(data: any): Promise<boolean> {
+    if (!(await this.waitForRealtimeReady(15_000))) return false;
+    return this.send({ ...data, type: 'direct:signal' });
+  }
+
   async sendChatMessage(message: any, timeoutMs = 2000): Promise<any | null> {
     const clientMessageId = String(message?.clientMessageId || '').trim();
     if (!clientMessageId) return null;

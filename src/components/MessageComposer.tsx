@@ -1,3 +1,4 @@
+import {attachmentKind,attachmentRoute} from '../../shared/transfer-policy';
 import { EMOTES } from '../../shared/personalization';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -29,7 +30,8 @@ interface MessageComposerProps {
     clientMessageId?: string;
   }) => Promise<void>;
   onTyping: (isTyping: boolean) => void;
-  onUpload: (file: File | Blob, name?: string, onProgress?: (progress: number) => void) => Promise<{ fileUrl: string; fileName: string; fileSize: number }>;
+  onUpload: (file: File | Blob, name?: string, onProgress?: (progress: number) => void, approvalId?:string) => Promise<{ fileUrl: string; fileName: string; fileSize: number }>;
+  onApproveAttachment: (file:File)=>Promise<string>;
   onDirectTransfer?: (file:File,onProgress?:(progress:number)=>void)=>Promise<void>;
   isExpired?: boolean;
   settings?: AppSettings;
@@ -49,6 +51,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
   onTyping,
   onUpload,
   onDirectTransfer,
+  onApproveAttachment,
   isExpired = false,
   settings,
   replyingTo,
@@ -303,24 +306,25 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     try {
       for (let index = 0; index < files.length; index++) {
         const file = files[index];
-        const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|heic|heif|bmp|tiff?)$/i.test(file.name);
-        const isVideo = file.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|3gp|3gpp|avi|mkv)$/i.test(file.name);
-        const expectedType = isImage ? 'image' : isVideo ? 'video' : 'file';
+        const expectedType = attachmentKind(file.type,file.name);
+        const isImage = expectedType==='image', isVideo=expectedType==='video';
         const weight = Math.max(1, file.size);
         setUploadBatchIndex(index + 1);
         setUploadFileName(file.name);
 
         try {
-          if(file.size>5*1024*1024&&onDirectTransfer){
-            if((isImage&&settings?.featuresEnabled?.imageSharing===false)||(!isImage&&settings?.featuresEnabled?.fileSharing===false))throw new Error('This attachment type is disabled.');
+          if(((isImage||isVideo)&&settings?.featuresEnabled?.imageSharing===false)||(!isImage&&!isVideo&&settings?.featuresEnabled?.fileSharing===false))throw new Error('This attachment type is disabled.');
+          if(attachmentRoute(file.type,file.name,file.size)==='direct'){
+            if(!onDirectTransfer)throw new Error('Direct transfer is unavailable.');
             await onDirectTransfer(file,progress=>setUploadProgress(Math.min(99.9,(completedBytes+weight*progress/100)/totalBytes*100)));
             completedBytes+=weight;successCount++;setUploadProgress(Math.min(99.9,completedBytes/totalBytes*100));continue;
           }
+          const approvalId=await onApproveAttachment(file);
           const uploadResult = await onUpload(file, undefined, (progress) => {
             const bounded = Math.max(0, Math.min(100, progress));
             const batchProgress = ((completedBytes + weight * (bounded / 100)) / totalBytes) * 100;
             setUploadProgress(Math.max(0, Math.min(99.9, batchProgress)));
-          });
+          },approvalId);
           await onSendMessage({
             type: expectedType,
             fileUrl: uploadResult.fileUrl,
@@ -351,13 +355,9 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     } finally {
       setIsUploading(false);
       uploadBatchLockRef.current = false;
-      window.setTimeout(() => {
-        setUploadProgress(0);
-        setUploadFileName('');
-        setUploadBatchIndex(0);
-        setUploadBatchTotal(0);
-      }, failures.length ? 6500 : 1800);
-      if (!failures.length) window.setTimeout(() => setUploadError(null), 2500);
+      setUploadFileName('');
+      setUploadBatchIndex(0);
+      setUploadBatchTotal(0);
     }
   };
 

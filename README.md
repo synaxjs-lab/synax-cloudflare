@@ -7,3 +7,7 @@ All 12 pieces already included. No importer needed. Preserve the deployed wrangl
 Read [WORKSPACE-1.8.md](WORKSPACE-1.8.md) first. Run `npm run import:chess-art` to install the actual upstream Chessnut assets before deployment. The ZIP itself still contains the 1.7 fallback pieces.
 
 See [DEPLOY-WORKSPACE.md](DEPLOY-WORKSPACE.md) for configuration and [VERIFICATION-RESULTS.txt](VERIFICATION-RESULTS.txt) for test limitations. Preserve your current Cloudflare configuration.
+
+
+## Workspace 2.0
+See [WORKSPACE-2.0.md](WORKSPACE-2.0.md) for transfer approvals, improved direct transfer, optional private image host setup, chess performance, deployment and live verification steps.

@@ -6,6 +6,7 @@ import {ChessBoard,LudoBoard,XiangqiBoard} from './WorkspaceBoards';
 import {clockLeft,makeClock} from '../../shared/chess-clock';
 import {initialXiangqi} from '../../shared/xiangqi';
 import {normalizeActivity} from '../../shared/personalization';
+import {socketService} from '../services/socket';
 import {workspace,type Status} from '../services/workspace';
 type Section='status'|'focus'|'games';
 const labels:Record<string,string>={chess:'Chess',ludo:'Ludo',ttt:'Tic-tac-toe',connect4:'Connect Four',xiangqi:'Chinese chess'};
@@ -15,12 +16,12 @@ const durationText=(ms:number)=>{const sec=Math.max(0,Math.ceil(ms/1000));return
 export function WorkspaceTools({section,onClose,chatOpen,onToggleChat,user,mine,partner,onStatus}:{section:Section;onClose:()=>void;chatOpen?:boolean;onToggleChat?:()=>void;user:string;mine:Status;partner:Status;onStatus:(s:Status)=>void}){
  const reduced=useReducedMotion();const [activity,setActivity]=useState(mine.activity),[privacy,setPrivacy]=useState<'exact'|'rounded'>(mine.privacy==='rounded'?'rounded':'exact'),[custom,setCustom]=useState('25'),[now,setNow]=useState(Date.now()),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[kind,setKind]=useState<string|null>(null),[minutes,setMinutes]=useState(10),[offset,setOffset]=useState(0),[games,setGames]=useState<any[]>([]),[loaded,setLoaded]=useState(false);
  const [goal,setGoal]=useState(()=>{try{return localStorage.getItem("synax-focus-goal-"+user)||"";}catch{return "";}});
- const pending=useRef(false),generation=useRef(0);
+ const pending=useRef(false),generation=useRef(0),refreshing=useRef(false);
  useEffect(()=>{try{localStorage.setItem('synax-focus-goal-'+user,goal);}catch{}},[goal,user]);
  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
  useEffect(()=>{const cb=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};window.addEventListener('keydown',cb);return()=>window.removeEventListener('keydown',cb);},[onClose]);
- const refresh=async()=>{if(pending.current||document.hidden)return;const epoch=generation.current;try{const x=await workspace('games',undefined,undefined,10000);if(!pending.current&&epoch===generation.current){setGames(x.games);if(Number.isFinite(x.serverTime))setOffset(x.serverTime-Date.now());setLoaded(true);}}catch(e){setErr((e as Error).message);}};
- useEffect(()=>{if(section!=='games')return;let stop=false;let timer:number;const tick=async()=>{if(stop)return;await refresh();if(!stop)timer=window.setTimeout(tick,5000);};void tick();return()=>{stop=true;clearTimeout(timer);};},[section]);
+ const refresh=async()=>{if(pending.current||refreshing.current||document.hidden)return;refreshing.current=true;const epoch=generation.current;try{const x=await workspace('games',undefined,undefined,10000);if(!pending.current&&epoch===generation.current){setGames(x.games);if(Number.isFinite(x.serverTime))setOffset(x.serverTime-Date.now());setLoaded(true);}}catch(e){setErr((e as Error).message);}finally{refreshing.current=false;}};
+ useEffect(()=>{if(section!=='games')return;let stop=false;let timer:number;const tick=async()=>{if(stop)return;await refresh();if(!stop)timer=window.setTimeout(tick,5000);};void tick();const off=socketService.on('workspace:game_changed',()=>void refresh());const ready=socketService.on('connection:ready',()=>void refresh());return()=>{stop=true;clearTimeout(timer);off();ready();};},[section]);
  const save=async(body:any)=>{if(pending.current)return;pending.current=true;setBusy(true);setErr('');try{const r=await workspace('status',body,undefined,15000);onStatus(r.mine);}catch(e){setErr((e as Error).message);}finally{pending.current=false;setBusy(false);}};
  const entry=games.find(x=>x.kind===kind),g=entry?.game,side=g?.host===user?0:1,can=g?.phase==='playing'&&g.turn===user;
  const act=async(body:any)=>{if(pending.current||!kind)return;generation.current++;pending.current=true;setBusy(true);setErr('');try{const x=await workspace('games',{kind,version:entry?.version||0,...body},undefined,15000);setGames(old=>[...old.filter(r=>r.kind!==kind),x]);if(Number.isFinite(x.serverTime))setOffset(x.serverTime-Date.now());}catch(e){setErr((e as Error).message); }finally{pending.current=false;setBusy(false);}};
@@ -48,7 +49,7 @@ export function WorkspaceTools({section,onClose,chatOpen,onToggleChat,user,mine,
  <div className="sx-match-state"><span className={'sx-match-dot '+(playing?'live':'')}/><strong>{!loaded?'Connecting…':playing?(expired?'Time expired':can?'Your turn':'Partner’s turn'):g?.phase==='invite'?(g.host===user?'Waiting for partner':'Invitation received'):g?.phase==='ended'?(g.winner==='draw'?'Draw':g.winner===user?'You won':'Partner won'):'New game'}</strong><button className="sx-tool-button" onClick={()=>{setErr('');void refresh();}} disabled={busy}><RefreshCw size={15}/> Refresh</button></div>
  <div className="sx-match-room">
  <div className="sx-match-board">
- {kind==='chess'&&<ChessBoard key={display.fen} game={display} side={g?side:0} can={active} busy={busy} act={act} now={serverNow}/>}
+ {kind==='chess'&&<ChessBoard game={display} side={g?side:0} can={active} busy={busy} act={act} now={serverNow}/>}
  {kind==='ludo'&&<LudoBoard game={display} side={g?side:0} can={active} busy={busy} act={act}/>}
  {kind==='xiangqi'&&<XiangqiBoard key={display.board.join(',')} game={display} side={g?side:0} can={active} busy={busy} act={act}/>}
  {(kind==='ttt'||kind==='connect4')&&<div className="sx-casual-board"><div className="sx-chess-player"><strong>Partner</strong></div><div className={'sx-gridgame '+(kind==='connect4'?'connect':'')}>{display.board.map((v:number,i:number)=><button key={i} disabled={!active||busy||(kind==='ttt'&&!!v)||(kind==='connect4'&&!!display.board[i%7])} aria-label={`Cell ${i+1}`} className={'piece-'+v} onClick={()=>act({type:'move',index:kind==='connect4'?i%7:i})}>{v?(kind==='ttt'?(v===1?'×':'○'):'●'):''}</button>)}</div><div className="sx-chess-player"><strong>You</strong></div></div>}

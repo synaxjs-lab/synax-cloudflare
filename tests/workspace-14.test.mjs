@@ -29,6 +29,6 @@ test('games and focus enter through settings only and existing chat is reused',(
  const s=readFileSync(new URL('../src/components/ChatRoom.tsx',import.meta.url),'utf8');
  assert.ok(!s.includes('className="sx-destinations"'));assert.ok(s.includes("openDestination('games')"));assert.ok(s.includes("openDestination('focus')"));assert.ok(s.includes('data-game-chat'));assert.ok(s.includes('onToggleChat'));assert.equal((s.match(/<MessageComposer/g)||[]).length,1);
 });
-test('original SVG chess pieces exist for both colors',()=>{
- for(const c of ['w','b'])for(const k of ['k','q','r','b','n','p'])assert.match(readFileSync(new URL('../public/chess/'+c+k+'.svg',import.meta.url),'utf8'),/viewBox="0 0 64 64"/);
+test('bundled SVG chess pieces exist for both colors',()=>{
+ for(const c of ['w','b'])for(const k of ['k','q','r','b','n','p'])assert.match(readFileSync(new URL('../public/chess/'+c+k+'.svg',import.meta.url),'utf8'),/viewBox="[^"]+"/);
 });

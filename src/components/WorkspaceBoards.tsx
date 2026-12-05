@@ -2,28 +2,46 @@ import {chessPieceUrl, chessPieceName, sanPiece, type ChessPieceCode} from '../.
 import {clockLeft} from '../../shared/chess-clock';
 import {legalXiangqi,inXiangqiCheck} from '../../shared/xiangqi';
 import {track,safe,tokenPosition} from '../../shared/ludo-layout';
-import React,{useMemo,useState} from 'react';
+import React,{useMemo,useState,useRef,useLayoutEffect,useEffect} from 'react';
 import {Chess} from 'chess.js';
 export function ChessBoard({game,side,can,busy,act,now=Date.now()}:{game:any;side:number;can:boolean;busy:boolean;act:(body:any)=>void;now?:number}){
  const [selected,setSelected]=useState(''),[promote,setPromote]=useState<{from:string,to:string}|null>(null);
  const chess=useMemo(()=>new Chess(game.fen),[game.fen]);
- const captures=useMemo(()=>{const replay=new Chess();const out:{w:string[];b:string[]}={w:[],b:[]};try{for(const san of game.moves){const move=replay.move(san);if(move.captured)out[move.color].push((move.color==='w'?'b':'w')+move.captured);}return out;}catch{return {w:[],b:[]};}},[game.moves]);
+ const boardRef=useRef<HTMLDivElement>(null),actRef=useRef(act);actRef.current=act;
+ const previous=useRef({fen:game.fen,side,count:game.moves.length});
+ const movesKey=JSON.stringify(game.moves);
+ const check=useMemo(()=>chess.isCheck(),[chess]);
+ const mate=useMemo(()=>chess.isCheckmate(),[chess]);
+ useEffect(()=>{for(const color of ['w','b'] as const)for(const type of ['p','n','b','r','q','k'] as const){const img=new Image();img.src=chessPieceUrl(color,type);}},[]);
+ useLayoutEffect(()=>{
+  const prev=previous.current;previous.current={fen:game.fen,side,count:game.moves.length};
+  if(prev.fen===game.fen||prev.side!==side||game.moves.length!==prev.count+1||!game.lastMove||window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector('[data-motion="off"]'))return;
+  const board=boardRef.current;if(!board)return;
+  const animate=(from:string,to:string)=>{const a=board.querySelector<HTMLElement>(`[data-square="${from}"]`),b=board.querySelector<HTMLElement>(`[data-square="${to}"]`),p=b?.querySelector<HTMLElement>('.sx-piece');if(!a||!b||!p||!p.animate)return;const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();b.style.zIndex='4';const animation=p.animate([{transform:`translate3d(${x.left-y.left}px,${x.top-y.top}px,0)`},{transform:'translate3d(0,0,0)'}],{duration:180,easing:'cubic-bezier(.2,.75,.25,1)'});animation.onfinish=animation.oncancel=()=>{b.style.zIndex='';};};
+  const {from,to}=game.lastMove;animate(from,to);
+  if(from[0]==='e'&&Math.abs(from.charCodeAt(0)-to.charCodeAt(0))===2&&chess.get(to)?.type==='k')animate((to[0]==='g'?'h':'a')+to[1],(to[0]==='g'?'f':'d')+to[1]);
+ },[game.fen,game.moves.length,game.lastMove?.from,game.lastMove?.to,side,chess]);
+ useEffect(()=>{setSelected('');setPromote(null);},[game.fen,side]);
+ const captures=useMemo(()=>{const replay=new Chess();const out:{w:string[];b:string[]}={w:[],b:[]};try{for(const san of game.moves){const move=replay.move(san);if(move.captured)out[move.color].push((move.color==='w'?'b':'w')+move.captured);}return out;}catch{return {w:[],b:[]};}},[movesKey]);
  const captured=(ours:boolean)=>{const pieces=captures[(ours?side:1-side)===0?'w':'b'];return pieces.length>0?<div className="sx-captured-pieces" aria-label="Captured pieces">{pieces.map((p,i)=><img key={i} src={chessPieceUrl(p[0] as 'w'|'b',p[1] as ChessPieceCode)} alt={(p[0]==='w'?'White ':'Black ')+chessPieceName[p[1] as ChessPieceCode]}/>)}<small>{pieces.length} captured</small></div>:null;};
- const board=chess.board().flat();if(side===1)board.reverse();
+ const board=useMemo(()=>{const b=chess.board().flat();return side===1?b.reverse():b;},[chess,side]);
  const color=side===0?'w':'b';
- const selectedMoves=selected&&can?chess.moves({square:selected as any,verbose:true}):[];
- const tryMove=(from:string,to:string)=>{if(!can||busy||promote)return;const moves=chess.moves({square:from as any,verbose:true}).filter(m=>m.to===to);if(!moves.length)return;if(moves.some(m=>m.promotion)){setPromote({from,to});return;}setSelected('');act({type:'move',from,to});};
- const click=(sq:string,piece:any)=>{if(!can||busy||promote)return;if(selectedMoves.some(m=>m.to===sq)){tryMove(selected,sq);return;}setSelected(piece?.color===color?sq===selected?'':sq:'');};
+ const selectedMoves=useMemo(()=>selected&&can?chess.moves({square:selected as any,verbose:true}):[],[selected,can,chess]);
+ const targets=useMemo(()=>new Set(selectedMoves.map(m=>m.to)),[selectedMoves]);
+ const tryMove=(from:string,to:string)=>{if(!can||busy||promote)return;const moves=chess.moves({square:from as any,verbose:true}).filter(m=>m.to===to);if(!moves.length)return;if(moves.some(m=>m.promotion)){setPromote({from,to});return;}setSelected('');actRef.current({type:'move',from,to});};
+ const click=(sq:string,piece:any)=>{if(!can||busy||promote)return;if(targets.has(sq as any)){tryMove(selected,sq);return;}setSelected(piece?.color===color?sq===selected?'':sq:'');};
  const timeLabel=(s:number)=>{if(!game.clock)return '—';const running=game.phase==='playing'?(game.turn===game.host?0:1):-1;const secs=Math.ceil(clockLeft(game.clock,s,now,running)/1000);return `${Math.floor(secs/60).toString().padStart(2,'0')}:${(secs%60).toString().padStart(2,'0')}`;};
  const player=(ours:boolean)=><div className="sx-chess-player"><span className={'sx-player-avatar '+((ours?side:1-side)===0?'white':'black')}><img src={chessPieceUrl((ours?side:1-side)===0?'w':'b','k')} alt=""/></span><div><strong>{ours?'You':'Sopie · Partner'}</strong><small>{(ours?side:1-side)===0?'White':'Black'}{game.phase==='playing'&&((game.turn===game.host?0:1)===(ours?side:1-side))?' · To move':''}</small></div>{game.phase==='playing'&&((game.turn===game.host?0:1)===(ours?side:1-side))&&<span className="sx-running-dot"/>}<span className={'sx-chess-clock '+(game.phase==='playing'&&((game.turn===game.host?0:1)===(ours?side:1-side))?'active':'')}>{timeLabel(ours?side:1-side)}</span></div>;
- return <div className="sx-chess-layout"><div className="sx-board-column">{player(false)}{captured(false)}<div className="sx-chessboard" aria-label="Chess board">{board.map((piece,i)=>{
-  const j=side===1?63-i:i,sq='abcdefgh'[j%8]+(8-Math.floor(j/8)),last=game.lastMove?.from===sq||game.lastMove?.to===sq,legal=selectedMoves.some(m=>m.to===sq),check=chess.isCheck()&&piece?.type==='k'&&piece.color===chess.turn();
-  return <button key={sq} type="button" className={((Math.floor(j/8)+j%8)%2?'dark':'light')+(selected===sq?' selected':'')+(last?' last':'')+(legal?(piece?' capture':' legal'):'')+(check?' in-check':'')} aria-label={sq+(piece?' '+(piece.color==='w'?'white':'black')+' '+chessPieceName[piece.type]:'')} disabled={!can||busy||!!promote} onClick={()=>click(sq,piece)} onDragOver={e=>{if(can)e.preventDefault();}} onDrop={e=>{e.preventDefault();const from=e.dataTransfer.getData('text/plain');if(/^[a-h][1-8]$/.test(from))tryMove(from,sq);}}>
-  {piece&&<span draggable={can&&!busy&&piece.color===color} onDragStart={e=>{if(!can||piece.color!==color){e.preventDefault();return;}setSelected(sq);e.dataTransfer.setData('text/plain',sq);e.dataTransfer.effectAllowed='move';}} className={piece.color==='w'?'white-piece':'black-piece'}><img draggable={false} src={chessPieceUrl(piece.color,piece.type)} alt=""/></span>}
+ const boardView=useMemo(()=>(<div ref={boardRef} className="sx-chessboard" aria-label="Chess board">{board.map((piece,i)=>{
+  const j=side===1?63-i:i,sq='abcdefgh'[j%8]+(8-Math.floor(j/8)),last=game.lastMove?.from===sq||game.lastMove?.to===sq,legal=targets.has(sq as any),inCheck=check&&piece?.type==='k'&&piece.color===chess.turn();
+  return <button key={sq} data-square={sq} type="button" className={((Math.floor(j/8)+j%8)%2?'dark':'light')+(selected===sq?' selected':'')+(last?' last':'')+(legal?(piece?' capture':' legal'):'')+(inCheck?' in-check':'')} aria-label={sq+(piece?' '+(piece.color==='w'?'white':'black')+' '+chessPieceName[piece.type]:'')} disabled={!can||busy||!!promote} onClick={()=>click(sq,piece)} onDragOver={e=>{if(can)e.preventDefault();}} onDrop={e=>{e.preventDefault();const from=e.dataTransfer.getData('text/plain');if(/^[a-h][1-8]$/.test(from))tryMove(from,sq);}}>
+  {piece&&<span draggable={can&&!busy&&piece.color===color} onDragStart={e=>{if(!can||piece.color!==color){e.preventDefault();return;}setSelected(sq);e.dataTransfer.setData('text/plain',sq);e.dataTransfer.effectAllowed='move';}} className={'sx-piece '+(piece.color==='w'?'white-piece':'black-piece')}><img draggable={false} src={chessPieceUrl(piece.color,piece.type)} alt=""/></span>}
   {i%8===0&&<small className="rank">{sq[1]}</small>}{i>=56&&<small className="file">{sq[0]}</small>}
-  </button>;})}</div>{player(true)}{captured(true)}
+  </button>;})}</div>),[board,chess,side,selected,targets,check,can,busy,promote,game.lastMove?.from,game.lastMove?.to]);
+ const moveHistory=useMemo(()=>(<div className="sx-move-list">{Array.from({length:Math.ceil(game.moves.length/2)},(_,i)=><div key={i}><span>{i+1}.</span>{(['w','b'] as const).map((c,j)=>{const move=game.moves[i*2+j];return <b className="sx-san-move" key={c}>{move?<><img src={chessPieceUrl(c,sanPiece(move))} alt=""/><span>{move}</span></>:'—'}</b>;})}</div>)}{!game.moves.length&&<p className="sx-tool-note">Moves appear here as you play.</p>}</div>),[movesKey]);
+ return <div className="sx-chess-layout"><div className="sx-board-column">{player(false)}{captured(false)}{boardView}{player(true)}{captured(true)}
   {promote&&<div className="sx-promotion"><strong>Choose promotion</strong><div className="sx-tool-options">{['q','r','b','n'].map(piece=><button key={piece} onClick={()=>{const move=promote;setPromote(null);setSelected('');act({type:'move',...move,promotion:piece});}}><img className="sx-promote-piece" src={chessPieceUrl(color,piece as ChessPieceCode)} alt={chessPieceName[piece as ChessPieceCode]}/></button>)}<button onClick={()=>setPromote(null)}>Cancel</button></div></div>}
- </div><aside className="sx-game-sidebar"><div className="sx-game-sidebar-head"><h3>Move history</h3><span>{chess.isCheckmate()?'Checkmate':chess.isCheck()?'Check':game.phase==='ended'?'Finished':game.phase==='playing'?'Live match':'Board preview'}</span></div><div className="sx-move-list">{Array.from({length:Math.ceil(game.moves.length/2)},(_,i)=><div key={i}><span>{i+1}.</span>{(['w','b'] as const).map((c,j)=>{const move=game.moves[i*2+j];return <b className="sx-san-move" key={c}>{move?<><img src={chessPieceUrl(c,sanPiece(move))} alt=""/><span>{move}</span></>:'—'}</b>;})}</div>)}{!game.moves.length&&<p className="sx-tool-note">Moves appear here as you play.</p>}</div><p className="sx-tool-note">Tap a piece and destination on mobile, or drag and drop on desktop. Legal moves are marked.</p></aside></div>;
+ </div><aside className="sx-game-sidebar"><div className="sx-game-sidebar-head"><h3>Move history</h3><span>{mate?'Checkmate':check?'Check':game.phase==='ended'?'Finished':game.phase==='playing'?'Live match':'Board preview'}</span></div>{moveHistory}<p className="sx-tool-note">Tap a piece and destination on mobile, or drag and drop on desktop. Legal moves are marked.</p></aside></div>;
 }
 export function LudoBoard({game,side,can,busy,act}:{game:any;side:number;can:boolean;busy:boolean;act:(body:any)=>void}){
  const valid=(s:number,v:number)=>s===side&&can&&!busy&&!!game.die&&(v===-1?game.die===6:v<57&&v+game.die<=57);

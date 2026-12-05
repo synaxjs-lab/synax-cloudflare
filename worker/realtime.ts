@@ -1,4 +1,5 @@
-import { validTransferSize } from '../shared/transfer-policy.ts';
+import {requestApproval,approveTransfer,canNegotiate,cancelTransfer} from './transfer-approval';
+import { validTransferMeta, attachmentKind } from '../shared/transfer-policy.ts';
 import bcrypt from 'bcryptjs';
 import { validPassword, validLoginPassword } from './security';
 import {isSessionValid, validSessionToken, safeMediaPath} from './security';
@@ -1135,15 +1136,34 @@ export class SynaxRealtimeHub extends DurableObject<Env> {
       try {
         if (!await loadSession(this.env, info.token || '')) { ws.close(1008,'Session expired'); return; }
         await assertRealtimeMessagingAllowed(this.env, info.userId);
-        const policy = await readMessagePolicySnapshot(this.env, info.userId);
-        if (policy.appState?.settings?.featuresEnabled?.fileSharing !== true) throw new Error('File sharing disabled.');
-        // Direct transfer is conservatively gated by the file and media switches.
-        if (policy.appState?.settings?.featuresEnabled?.imageSharing !== true || policy.appState?.settings?.featuresEnabled?.voiceMessages !== true) throw new Error('Direct media transfer disabled.');
-        if (!['offer','answer','cancel','reject'].includes(data.kind) || typeof data.id !== 'string' || !/^[a-f0-9-]{36}$/.test(data.id) || JSON.stringify(data).length > 60000) return;
-        if(data.kind==='offer'&&(!validTransferSize(data.size)||typeof data.name!=='string'||data.name.length>180))throw new Error('Invalid transfer offer.');
+        if (!['request','approve','offer','answer','cancel','reject'].includes(data.kind) || typeof data.id !== 'string' || !/^[a-f0-9-]{36}$/.test(data.id) || JSON.stringify(data).length > 60000) return;
+        const terminal = data.kind === 'cancel' || data.kind === 'reject';
+        if (!terminal) {
+          if (!validTransferMeta(data)) throw new Error('Invalid attachment metadata.');
+          const policy = await readMessagePolicySnapshot(this.env, info.userId);
+          const features = policy.appState?.settings?.featuresEnabled;
+          if (data.mode === 'direct') {
+            // Preserve the previous conservative server policy for opaque P2P bytes.
+            if (!features?.fileSharing || !features?.imageSharing || !features?.voiceMessages) throw new Error('Direct media sharing disabled.');
+          } else if (features?.[attachmentKind(data.mime,data.name)==='image'?'imageSharing':'fileSharing'] !== true) throw new Error('Attachment sharing disabled.');
+          if (data.kind==='offer'||data.kind==='answer') {
+            if (data.mode!=='direct'||data.sdp?.type!==data.kind||typeof data.sdp.sdp!=='string'||data.sdp.sdp.length>55000) throw new Error('Invalid connection description.');
+          }
+        }
+        const now=Date.now();
+        if(data.kind==='request'&&!await requestApproval(this.env.SYNAX_DB,info.userId,data,now))throw new Error('Request already exists.');
+        if(data.kind==='approve'&&!await approveTransfer(this.env.SYNAX_DB,info.userId,data,now))throw new Error('Approval expired or invalid.');
+        if((data.kind==='offer'||data.kind==='answer')&&!await canNegotiate(this.env.SYNAX_DB,info.userId,data,data.kind,now))throw new Error('Approval required.');
+        if(terminal)await cancelTransfer(this.env.SYNAX_DB,data.id);
         const peers = this.getAuthenticatedSockets().filter(peer => (peer.deserializeAttachment() as ClientInfo)?.userId === oppositeUser(info.userId));
-        if (!peers.length) { ws.send(JSON.stringify({type:'direct:signal',kind:'reject',id:data.id,reason:'Other user is offline.'})); return; }
-        for (const peer of peers) { try { peer.send(JSON.stringify({type:'direct:signal',kind:data.kind,id:data.id,sdp:data.sdp,name:data.name,size:data.size,mime:data.mime,reason:data.reason})); } catch {} }
+        if (!peers.length) { if(data.kind==='request')await cancelTransfer(this.env.SYNAX_DB,data.id);if(!terminal)ws.send(JSON.stringify({type:'direct:signal',kind:'reject',id:data.id,reason:'Other user is offline.'})); return; }
+        // Only one tab receives the approval request. Subsequent messages are
+        // correlated by the unpredictable transfer ID on each browser.
+        const targets = data.kind==='request' ? peers.sort((a,b)=>{
+          const x=a.deserializeAttachment() as ClientInfo,y=b.deserializeAttachment() as ClientInfo;
+          return Number(y.chatActive)-Number(x.chatActive)||y.lastActiveAt-x.lastActiveAt;
+        }).slice(0,1) : peers;
+        for (const peer of targets) { try { peer.send(JSON.stringify({type:'direct:signal',kind:data.kind,id:data.id,sdp:data.sdp,name:data.name,size:data.size,mime:data.mime,mode:data.mode,reason:typeof data.reason==='string'?data.reason.slice(0,240):undefined})); } catch {} }
       } catch { try { ws.send(JSON.stringify({type:'direct:signal',kind:'reject',id:data.id,reason:'Transfer not allowed.'})); } catch {} }
       return;
     }

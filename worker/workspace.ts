@@ -8,7 +8,7 @@ import { kinds, newGame, playGame, opponent, type Game, type Kind, type Player }
 const json=(data:any,status=200)=>Response.json(data,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const presets=['stars','nebula','aurora','twilight','midnight','crimson'];
 const bgResult=(r:any)=>({backgroundType:r?.background_type==='image'?'image':'preset',backgroundValue:r?.background_value||'stars',updatedAt:Number(r?.background_updated_at||0),updatedBy:r?.updated_by||null});
-export async function handleWorkspace(request:Request, env:any):Promise<Response>{
+export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionContext):Promise<Response>{
  const url=new URL(request.url); const origin=request.headers.get('Origin');
  if(origin&&origin!==url.origin)return json({error:'Forbidden origin.'},403);
  const path=url.pathname, db=env.SYNAX_DB, now=Date.now();
@@ -108,6 +108,12 @@ export async function handleWorkspace(request:Request, env:any):Promise<Response
   }catch{return json({error:'Illegal or unavailable game action.'},400);}
   const result=r?await db.prepare('UPDATE synax_workspace_games SET state=?,version=version+1,updated_at=? WHERE kind=? AND version=?').bind(JSON.stringify(next),now,kind,version).run():await db.prepare('INSERT INTO synax_workspace_games(kind,version,state,updated_at) VALUES(?,1,?,?) ON CONFLICT(kind) DO NOTHING').bind(kind,JSON.stringify(next),now).run();
   if(!result.meta.changes)return json({error:'Game changed. Refreshing.'},409);
+  // A realtime hint removes the normal 5-second opponent polling delay.
+  // Canonical state is still fetched with authenticated workspace permissions.
+  if(ctx&&env.SYNAX_REALTIME_HUB){
+    const hub=env.SYNAX_REALTIME_HUB.get(env.SYNAX_REALTIME_HUB.idFromName('main'));
+    ctx.waitUntil(hub.fetch('https://internal/broadcast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'workspace:game_changed',kind,version:version+1})}).catch(()=>{}));
+  }
   return json({kind,version:version+1,game:next,serverTime:now});
  }
  return json({error:'Not found.'},404);
