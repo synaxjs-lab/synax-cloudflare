@@ -1,6 +1,0 @@
-SYNAX Workspace 1.2
-31/31 offline tests passed.
-40/40 TS/TSX syntax transpilation checks passed.
-0003_workspace.sql applies twice in SQLite.
-Production build not verified (dependencies unavailable; Vite could not run).
-Chess.js integration, browser, full type-check, live Cloudflare and two-device tests pending.
