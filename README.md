@@ -1,4 +1,9 @@
-# SYNAX Workspace 1.3
-Private two-account Cloudflare Free workspace. Builds on the Workspace 1.2 source and the existing stability/authentication repairs.
+# SYNAX Workspace 1.9 — bundled Cburnett pieces
 
-Read DEPLOY-WORKSPACE.md for safe replacement instructions and WORKSPACE-1.3.md for changes and verification.
+All 12 pieces already included. No importer needed. Preserve the deployed wrangler.jsonc before pushing. See DEPLOY-WORKSPACE.md for deployment. Artwork license and source in public/chess/. Production build and live gameplay not verified for this release.
+
+# SYNAX Workspace 1.8 — Chessnut import-ready
+
+Read [WORKSPACE-1.8.md](WORKSPACE-1.8.md) first. Run `npm run import:chess-art` to install the actual upstream Chessnut assets before deployment. The ZIP itself still contains the 1.7 fallback pieces.
+
+See [DEPLOY-WORKSPACE.md](DEPLOY-WORKSPACE.md) for configuration and [VERIFICATION-RESULTS.txt](VERIFICATION-RESULTS.txt) for test limitations. Preserve your current Cloudflare configuration.

@@ -1,3 +1,5 @@
+import { PersonalStudio } from './PersonalStudio';
+import { normalizePreferences, type Preferences } from '../../shared/personalization';
 import { WorkspaceTools } from './WorkspaceTools';
 import { workspace,emptyStatus,type Status } from '../services/workspace';
 import { DirectTransfer, type DirectTransferHandle } from './DirectTransfer';
@@ -28,7 +30,7 @@ import {
   Upload,
   Check,
   MoreHorizontal,
-  Gamepad2, Clock, MessageCircle,
+  Gamepad2, Clock,
 } from 'lucide-react';
 import { ApiService } from '../services/api';
 import { socketService } from '../services/socket';
@@ -415,13 +417,19 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const directTransferRef=useRef<DirectTransferHandle>(null);
   const pageFromHash=()=>window.location.hash==='#games'?'games':window.location.hash==='#focus'?'focus':null;
+  const [gameChat,setGameChat]=useState(false);
   const [toolSection,setToolSection]=useState<'status'|'focus'|'games'|null>(pageFromHash);
-  const openDestination=(page:'games'|'focus'|null)=>{const hash=page?'#'+page:'';if(window.location.hash!==hash)window.history.pushState(null,'',window.location.pathname+window.location.search+hash);setToolSection(page);};
-  useEffect(()=>{const sync=()=>setToolSection(pageFromHash());window.addEventListener('popstate',sync);window.addEventListener('hashchange',sync);return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync);};},[]);
+  const openDestination=(page:'games'|'focus'|null)=>{const hash=page?'#'+page:'';if(window.location.hash!==hash)window.history.pushState(null,'',window.location.pathname+window.location.search+hash);setGameChat(false);setToolSection(page);};
+  useEffect(()=>{const sync=()=>{setGameChat(false);setToolSection(pageFromHash());};window.addEventListener('popstate',sync);window.addEventListener('hashchange',sync);return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync);};},[]);
   const [mineStatus,setMineStatus]=useState<Status>(emptyStatus);
   const [partnerStatus,setPartnerStatus]=useState<Status>(emptyStatus);
   const [statusNow,setStatusNow]=useState(Date.now());
   const [backgroundUrl,setBackgroundUrl]=useState('');
+  const [personal,setPersonal]=useState<Preferences>(()=>{try{return normalizePreferences(JSON.parse(localStorage.getItem('synax-personal-'+currentUser.id)||'null'));}catch{return normalizePreferences(null);}});
+  const personalRef=useRef(personal);
+  const updatePersonal=(p:Preferences)=>{personalRef.current=p;setPersonal(p);try{localStorage.setItem('synax-personal-'+currentUser.id,JSON.stringify(p));}catch{}};
+  useEffect(()=>{let p=normalizePreferences(null);try{p=normalizePreferences(JSON.parse(localStorage.getItem('synax-personal-'+currentUser.id)||'null'));}catch{}personalRef.current=p;setPersonal(p);},[currentUser.id]);
+
   const [accent,setAccent]=useState(()=>{try{return localStorage.getItem('synax-accent')||'iris';}catch{return 'iris';}});
   useEffect(()=>{try{localStorage.setItem('synax-accent',accent);}catch{}},[accent]);
   useEffect(()=>{const id=window.setInterval(()=>setStatusNow(Date.now()),15000);return()=>clearInterval(id);},[]);
@@ -796,7 +804,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
       // READ is granted only after the individual message is visible in SYNAX.
       if (data.message.senderId === otherUser.id) {
         if (chatActiveRef.current) {
-          window.setTimeout(() => SoundEffects.playReceived(), 0);
+          if(personalRef.current.sound) window.setTimeout(() => SoundEffects.playReceived(), 0);
           scheduleVisibleReadCheck();
         }
       }
@@ -1224,7 +1232,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
     markFreshMessage(String(optimisticMessage.id));
     setMessages((prev) => mergeChatMessages(prev, [optimisticMessage]));
     setReplyingTo(null);
-    window.setTimeout(() => SoundEffects.playSent(), 0);
+    if(personalRef.current.sound) window.setTimeout(() => SoundEffects.playSent(), 0);
     requestAnimationFrame(() => {
       const el = messagesContainerRef.current;
       if (el) el.scrollTop = el.scrollHeight;
@@ -1475,6 +1483,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
     <div
       id="synax-chat-room"
       data-accent={accent}
+      data-board={personal.board} data-density={personal.density} data-message-size={personal.text} data-bubble={personal.bubble} data-motion={personal.motion?"on":"off"}
+      data-game-chat={toolSection==='games'&&gameChat?'open':undefined}
       className="fixed inset-0 z-10 w-full h-[100dvh] overflow-hidden bg-[#04060c] text-slate-100 select-none"
     >
       {/* Compact header: identity first, secondary actions live in Settings. */}
@@ -1548,6 +1558,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
             </div>
           )}
 
+          {toolSection==='games'&&gameChat&&<button type="button" className="sx-return-game" onClick={()=>setGameChat(false)} aria-label="Return to game"><Gamepad2 size={17}/><span>Game</span></button>}
           <button
             type="button"
             onClick={() => setIsSettingsOpen((value) => !value)}
@@ -1565,13 +1576,13 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
             onClick={onLogout}
             className="shrink-0 inline-flex min-h-10 min-w-10 sm:min-w-11 items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-2.5 sm:px-3 text-red-300 shadow-sm transition hover:border-red-500/50 hover:bg-red-500/15 active:scale-[0.98]"
             aria-label="Log out of SYNAX"
+            data-chat-logout="true"
             title="Log out"
           >
             <LogOut className="h-[18px] w-[18px]" />
             <span className="hidden md:inline text-xs font-semibold">Log out</span>
           </button>
         </div>
-        <nav className="sx-destinations" aria-label="SYNAX destinations"><button className="active" aria-current="page" onClick={()=>openDestination(null)}><MessageCircle size={17}/> Chat</button><button onClick={()=>{setIsSettingsOpen(false);openDestination('games');}}><Gamepad2 size={17}/> Games</button><button onClick={()=>{setIsSettingsOpen(false);openDestination('focus');}}><Clock size={17}/> Focus {mineStatus.focus_until>statusNow&&<span className="sx-running-dot"/>}</button></nav>
       </header>
 
       {/* Search is a temporary utility strip; it is not part of the permanent header. */}
@@ -1645,6 +1656,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
 
             <div className="mt-3 space-y-2">
               {([['status','Activity & last seen','Set your activity and time precision']] as const).map(([key,title,desc])=><button key={key} type="button" onClick={()=>{setIsSettingsOpen(false);setToolSection(key);}} className="w-full min-h-12 rounded-xl border border-slate-800 bg-slate-900/90 px-3 flex items-center gap-3 text-left hover:bg-slate-800"><span className="text-indigo-300">◉</span><span><span className="block text-sm font-semibold text-white">{title}</span><span className="block text-[11px] text-slate-500">{desc}</span></span></button>)}
+              <button type="button" className="sx-setting-destination" onClick={()=>{setIsSettingsOpen(false);openDestination('games');}}><Gamepad2 size={21}/><span><strong>Games corner</strong><small>Play together in a dedicated game room</small></span><span aria-hidden="true">›</span></button>
+              <button type="button" className="sx-setting-destination" onClick={()=>{setIsSettingsOpen(false);openDestination('focus');}}><Clock size={21}/><span><strong>Focus sessions {mineStatus.focus_until>statusNow?'· Active':''}</strong><small>25, 50 or custom minutes</small></span><span aria-hidden="true">›</span></button>
               <div className="sx-accent-options"><span>Chat accent</span>{['iris','mint','amber','rose'].map(x=><button key={x} className={accent===x?'active':''} data-tone={x} aria-label={x} onClick={()=>setAccent(x)} />)}</div>
               <button
                 type="button"
@@ -1716,23 +1729,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                 </button>
               )}
 
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <div className="min-h-12 rounded-xl border border-slate-800/90 bg-slate-900/60 px-3 flex items-center gap-2">
-                  <Bell className="h-4 w-4 text-amber-300 shrink-0" />
-                  <div className="min-w-0">
-                    <span className="block text-xs font-semibold text-slate-200">Notifications</span>
-                    <span className="block text-[10px] text-slate-500 truncate">Browser/device controls</span>
-                  </div>
-                </div>
-                <div className="min-h-12 rounded-xl border border-slate-800/90 bg-slate-900/60 px-3 flex items-center gap-2">
-                  <SlidersHorizontal className="h-4 w-4 text-slate-300 shrink-0" />
-                  <div className="min-w-0">
-                    <span className="block text-xs font-semibold text-slate-200">Chat options</span>
-                    <span className="block text-[10px] text-slate-500 truncate">Files, replies & reactions</span>
-                  </div>
-                </div>
-              </div>
-
+              <PersonalStudio value={personal} onChange={updatePersonal}/>
               <button
                 type="button"
                 onClick={() => { setIsSettingsOpen(false); onLogout(); }}
@@ -1749,7 +1746,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
         </div>
       )}
 
-      {toolSection && <WorkspaceTools key={toolSection} section={toolSection} onClose={()=>toolSection==='status'?setToolSection(null):openDestination(null)} onNavigate={openDestination} user={currentUser.id} mine={mineStatus} partner={partnerStatus} onStatus={setMineStatus}/>}
+      {toolSection && <WorkspaceTools key={toolSection} section={toolSection} onClose={()=>toolSection==='status'?setToolSection(null):openDestination(null)} chatOpen={gameChat} onToggleChat={()=>setGameChat(x=>!x)} user={currentUser.id} mine={mineStatus} partner={partnerStatus} onStatus={setMineStatus}/>}
       {isBackgroundPickerOpen && (
         <ChatBackgroundPicker
           current={sharedBackground}
@@ -1763,12 +1760,12 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
 
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0"
+        className="sx-chat-wallpaper pointer-events-none fixed inset-0 z-0"
         style={
           isCustomBackground
             ? {
                 backgroundColor: '#03050a',
-                backgroundImage: `linear-gradient(rgba(3,5,15,0.48), rgba(3,5,15,0.48)), url("${backgroundUrl}")`,
+                backgroundImage: `linear-gradient(rgba(3,5,15,${personal.dim/100}), rgba(3,5,15,${personal.dim/100})), url("${backgroundUrl}")`,
                 backgroundRepeat: 'no-repeat',
                 backgroundSize: 'cover',
                 backgroundPosition: 'center',
@@ -1871,7 +1868,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                 senderName={sender.name}
                 senderPfp={
                   sender.pfpUrl ||
-                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100'
+                  '/synax-logo.svg'
                 }
                 onReact={handleReact}
                 onReply={handleReply}
@@ -1881,7 +1878,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                 onEdit={handleEdit}
                 onDelete={handleDelete}
                 onOpenImage={setLightboxImage}
-                animateOnMount={freshMessageIds.has(String(msg.id))}
+                animateOnMount={personal.motion && freshMessageIds.has(String(msg.id))}
+                 favoriteReactions={personal.favorites}
                 />
               </React.Fragment>
             );
@@ -1893,7 +1891,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                 <img
                   src={
                     otherUser.pfpUrl ||
-                    'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100'
+                    '/synax-logo.svg'
                   }
                   alt={otherUser.name}
                   className="block w-full h-full object-cover"
@@ -1914,13 +1912,14 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
       {/* Fixed composer. Safe-area is filled with the same dark background, so no strip shows. */}
       <div
         ref={composerShellRef}
-        className="fixed inset-x-0 bottom-0 z-50 w-full bg-slate-950"
+        className="sx-chat-composer fixed inset-x-0 bottom-0 z-50 w-full bg-slate-950"
         style={{
           paddingBottom: 'env(safe-area-inset-bottom)',
         }}
       >
         <DirectTransfer ref={directTransferRef} disabled={shouldBlockMessagingForExpiredTime || !settings.featuresEnabled.messages || !settings.featuresEnabled.fileSharing || !settings.featuresEnabled.imageSharing || !settings.featuresEnabled.voiceMessages} />
         <MessageComposer
+          favoriteEmotes={personal.favorites}
           onSendMessage={handleSendMessage}
           onTyping={handleTyping}
           onUpload={handleUpload}

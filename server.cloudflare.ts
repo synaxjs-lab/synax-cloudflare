@@ -1,3 +1,4 @@
+import { validReaction } from './shared/personalization.ts';
 import { createSessionToken, validSessionToken, isSessionValid, validPassword, validLoginPassword, redactCredentials, safeMediaPath, reserveLoginAttempt } from './worker/security';
 import { d1RestFetch } from './worker/d1-rest';
 import express, { Request, Response, NextFunction } from 'express';
@@ -2447,7 +2448,7 @@ export function createCloudflareHttpServer() {
     const userId = (req as any).userId as string;
     const { id } = req.params;
     const { emoji } = req.body;
-    if (typeof emoji !== 'string' || emoji.length > 32) {
+    if (!validReaction(emoji)) {
       res.status(400).json({ error: 'Invalid reaction.' });
       return;
     }

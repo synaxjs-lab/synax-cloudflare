@@ -1,0 +1,1 @@
+Cburnett chess artwork by Colin M. L. Burnett. Imported from the installed TeX Live mpchess MetaPost rendition, whose source header specifies GPLv2+. Converted to SVG with MetaPost; no artwork redrawn. The GPL-2.0 license and corresponding MetaPost source are included in this directory. License applies to chess artwork, not a blanket relicensing of SYNAX.

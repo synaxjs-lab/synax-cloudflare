@@ -1,5 +1,8 @@
-Workspace 1.3 validation
-34 offline tests passed, 0 failed.
-44 TypeScript/TSX files syntax-checked, 0 errors.
-Production build not run: npm offline dependency installation ENOTCACHED.
-Browser UI, live Cloudflare, multiplayer and OPFS integration not verified.
+Workspace 1.8 import-ready — verification for this revision
+- Node.js importer syntax check: PASS.
+- Focused chess-art tests: 3 passed, 1 skipped (upstream assets not imported).
+- Upstream repository and licensing metadata checked: Chessnut, Alexis Luengas, Apache 2.0.
+- Actual upstream artwork import: NOT RUN; download inaccessible here.
+- Production build, full regression suite and live Cloudflare gameplay: NOT RUN for this revision.
+- Existing backend unchanged.
+- Archive contains prior 1.7 SVG fallback artwork; run npm run import:chess-art before deployment.

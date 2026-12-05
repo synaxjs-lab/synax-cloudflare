@@ -1,10 +1,11 @@
+import { normalizeActivity,isRecord } from '../shared/personalization.ts';
+import {clockOptions,makeClock,clockLeft,clockAfterMove,type ChessClock} from '../shared/chess-clock.ts';
 import { visibleLastSeen,validLastSeen } from '../shared/status-policy.ts';
 import { Chess } from 'chess.js';
 import { validSessionToken, isSessionValid, safeMediaPath } from './security.ts';
 import { timeFor } from './native-login.ts';
 import { kinds, newGame, playGame, opponent, type Game, type Kind, type Player } from './workspace-games.ts';
 const json=(data:any,status=200)=>Response.json(data,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
-const activities=['','Studying','Working','Busy','Gaming','Listening to music','Taking a break','Away'];
 const presets=['stars','nebula','aurora','twilight','midnight','crimson'];
 const bgResult=(r:any)=>({backgroundType:r?.background_type==='image'?'image':'preset',backgroundValue:r?.background_value||'stars',updatedAt:Number(r?.background_updated_at||0),updatedBy:r?.updated_by||null});
 export async function handleWorkspace(request:Request, env:any):Promise<Response>{
@@ -65,7 +66,7 @@ export async function handleWorkspace(request:Request, env:any):Promise<Response
  let input:any={};if(method==='POST'){
   const reader=request.body?.getReader();if(!reader)return json({error:'Body required.'},400);
   let size=0,text='';const dec=new TextDecoder();
-  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4096){await reader.cancel();return json({error:'Request too large.'},413);}text+=dec.decode(value,{stream:true});}input=JSON.parse(text+dec.decode());}catch{return json({error:'Invalid request.'},400);}finally{reader.releaseLock();}
+  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4096){await reader.cancel();return json({error:'Request too large.'},413);}text+=dec.decode(value,{stream:true});}input=JSON.parse(text+dec.decode());if(!isRecord(input))return json({error:'Invalid request.'},400);}catch{return json({error:'Invalid request.'},400);}finally{reader.releaseLock();}
  }
  if(path==='/api/workspace/background/preset'&&method==='POST'){
   if(!presets.includes(input.backgroundId))return json({error:'Invalid preset.'},400);
@@ -74,8 +75,8 @@ export async function handleWorkspace(request:Request, env:any):Promise<Response
  }
  if(path==='/api/workspace/status'&&method==='POST'){
   const old=await db.prepare('SELECT * FROM synax_workspace_status WHERE user_id=?').bind(user).first();
-  const activity=input.activity??old?.activity??'', privacy=input.privacy??visibleLastSeen(old?.privacy);
-  if(!activities.includes(activity)||!validLastSeen(privacy))return json({error:'Invalid status.'},400);
+  const activity=normalizeActivity(input.activity??old?.activity??''), privacy=input.privacy??visibleLastSeen(old?.privacy);
+  if(activity===null||!validLastSeen(privacy))return json({error:'Invalid status.'},400);
   const duration=input.focusMinutes;
   if(duration!==undefined&&(!Number.isInteger(duration)||duration<0||duration>180))return json({error:'Focus duration must be 1–180 minutes, or zero to stop.'},400);
   const focus=duration===undefined?Number(old?.focus_until||0):duration===0?0:now+duration*60000;
@@ -84,26 +85,30 @@ export async function handleWorkspace(request:Request, env:any):Promise<Response
  }
  if(path==='/api/workspace/games'){
   if(settings.featuresEnabled?.messages===false)return json({error:'Chat features are disabled.'},403);
-  if(method==='GET'){const rs=await db.prepare('SELECT kind,version,state FROM synax_workspace_games').all();return json({games:rs.results.map((r:any)=>({kind:r.kind,version:r.version,game:JSON.parse(r.state)}))});}
+  if(method==='GET'){const rs=await db.prepare('SELECT kind,version,state FROM synax_workspace_games').all();return json({serverTime:now,games:rs.results.map((r:any)=>({kind:r.kind,version:r.version,game:JSON.parse(r.state)}))});}
   const kind:Kind=input.kind;if(!kinds.includes(kind))return json({error:'Unknown game.'},400);
   const r=await db.prepare('SELECT version,state FROM synax_workspace_games WHERE kind=?').bind(kind).first();
   const version=Number(r?.version||0);if(input.version!==version)return json({error:'Game changed. Refreshing.'},409);
-  const game:Game|null=r?JSON.parse(r.state):null;let next:Game;
+  const game:(Game & {clock?:ChessClock})|null=r?JSON.parse(r.state):null;let next:Game & {clock?:ChessClock};
   try{
-   if(input.type==='invite'){if(game&&game.phase!=='ended')throw new Error();next=newGame(kind,user);}
+   if(input.type==='invite'){if(game&&game.phase!=='ended')throw new Error();next=newGame(kind,user);if(kind==='chess'){const minutes=input.minutes??0;if(!clockOptions.includes(minutes))throw new Error();if(minutes)next.clock=makeClock(minutes);}}
+   else if(game&&kind==='chess'&&game.phase==='playing'&&game.clock&&clockLeft(game.clock,game.turn===game.host?0:1,now,game.turn===game.host?0:1)<=0&&(input.type==='move'||input.type==='timeout'||input.type==='offerDraw'||input.type==='acceptDraw'||input.type==='declineDraw')){
+    next={...game,phase:'ended',winner:opponent(game.turn),clock:clockAfterMove(game.clock,game.turn===game.host?0:1,now,true)};
+   }
    else if(game&&kind==='chess'&&input.type==='move'){
     if(game.phase!=='playing'||game.turn!==user||game.moves.length>=600)throw new Error();
     const chess=new Chess(game.fen);
     const move=chess.move({from:input.from,to:input.to,promotion:input.promotion||'q'});
     const position=chess.fen().split(' ').slice(0,4).join(' '); const positions=[...((game as any).positions||[game.fen.split(' ').slice(0,4).join(' ')]),position];
-    next={...game,moves:[...game.moves,move.san],fen:chess.fen(),turn:opponent(user),positions,lastMove:{from:move.from,to:move.to}} as Game;
+    next={...game,drawOffer:null,moves:[...game.moves,move.san],fen:chess.fen(),turn:opponent(user),positions,lastMove:{from:move.from,to:move.to}} as Game;
     if(chess.isGameOver()){next.phase='ended';next.winner=chess.isCheckmate()?user:'draw';}
     else if(positions.filter(x=>x===position).length>=3||next.moves.length>=600){next.phase='ended';next.winner='draw';}
-   }else if(game)next=playGame(game,user,input);else throw new Error();
+    if(game.clock)next.clock=clockAfterMove(game.clock,game.turn===game.host?0:1,now,next.phase==='ended');
+   }else if(game){next=playGame(game,user,input);if(game.clock&&game.kind==='chess'){if(input.type==='accept')next.clock={...game.clock,startedAt:now};else if(next.phase==='ended')next.clock=clockAfterMove(game.clock,game.turn===game.host?0:1,now,true);}}else throw new Error();
   }catch{return json({error:'Illegal or unavailable game action.'},400);}
   const result=r?await db.prepare('UPDATE synax_workspace_games SET state=?,version=version+1,updated_at=? WHERE kind=? AND version=?').bind(JSON.stringify(next),now,kind,version).run():await db.prepare('INSERT INTO synax_workspace_games(kind,version,state,updated_at) VALUES(?,1,?,?) ON CONFLICT(kind) DO NOTHING').bind(kind,JSON.stringify(next),now).run();
   if(!result.meta.changes)return json({error:'Game changed. Refreshing.'},409);
-  return json({kind,version:version+1,game:next});
+  return json({kind,version:version+1,game:next,serverTime:now});
  }
  return json({error:'Not found.'},404);
  }catch(error){console.error('SYNAX workspace request failed',error instanceof Error?error.name:'Error');return json({error:'Workspace service temporarily unavailable.'},503);}

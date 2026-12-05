@@ -1,10 +1,11 @@
+import {initialXiangqi,legalXiangqi,hasXiangqiMove} from '../shared/xiangqi.ts';
 export type Player = 'person_1'|'person_2';
-export type Kind = 'chess'|'ludo'|'ttt'|'connect4';
-export const kinds: Kind[] = ['chess','ludo','ttt','connect4'];
+export type Kind = 'chess'|'ludo'|'ttt'|'connect4'|'xiangqi';
+export const kinds: Kind[] = ['chess','ludo','ttt','connect4','xiangqi'];
 export const opponent = (p: Player): Player => p === 'person_1' ? 'person_2' : 'person_1';
-export type Game = {kind:Kind; phase:'invite'|'playing'|'ended'; host:Player; turn:Player; winner:Player|'draw'|null; board:number[]; tokens:number[][]; die:number; moves:string[]; fen:string; lastMove?:{from:string;to:string}};
+export type Game = {kind:Kind; phase:'invite'|'playing'|'ended'; host:Player; turn:Player; winner:Player|'draw'|null; board:number[]; tokens:number[][]; die:number; moves:string[]; fen:string; drawOffer?:Player|null; lastMove?:{from:string;to:string}};
 export function newGame(kind:Kind, host:Player):Game {
- return {kind,phase:'invite',host,turn:host,winner:null,board:Array(kind==='connect4'?42:9).fill(0),tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],die:0,moves:[],fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'};
+ return {kind,phase:'invite',host,turn:host,winner:null,board:kind==='xiangqi'?initialXiangqi():Array(kind==='connect4'?42:9).fill(0),tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],die:0,moves:[],fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'};
 }
 export function ludoChoices(g:Game):number[] {
  const side=g.turn===g.host?0:1;
@@ -16,6 +17,10 @@ export function playGame(g:Game, player:Player, action:any, roll=()=>Math.floor(
  if(action.type==='accept'&&g.phase==='invite'&&player!==g.host){n.phase='playing';return n;}
  if(action.type==='decline'&&g.phase==='invite'&&player!==g.host || action.type==='cancel'&&g.phase==='invite'&&player===g.host){n.phase='ended';n.winner='draw';return n;}
  if(action.type==='resign'&&g.phase==='playing'){n.phase='ended';n.winner=opponent(player);return n;}
+ if(g.kind==='chess'&&g.phase==='playing'){
+  if(action.type==='offerDraw'&&!g.drawOffer){n.drawOffer=player;return n;}
+  if((action.type==='acceptDraw'||action.type==='declineDraw')&&g.drawOffer===opponent(player)){n.drawOffer=null;if(action.type==='acceptDraw'){n.phase='ended';n.winner='draw';}return n;}
+ }
  if(g.phase!=='playing'||g.turn!==player) return fail() as never;
  const side=player===g.host?0:1;
  if(g.kind==='ludo'){
@@ -34,6 +39,14 @@ export function playGame(g:Game, player:Player, action:any, roll=()=>Math.floor(
   n.die=0; return n;
  }
  if(g.kind==='chess')return fail() as never;
+ if(g.kind==='xiangqi'){
+  const from=action.from,to=action.to,s=side===0?1:-1;
+  if(action.type!=='move'||!legalXiangqi(g.board,from,to,s))return fail() as never;
+  n.board[to]=n.board[from];n.board[from]=0;
+  n.moves.push(`${from+1} → ${to+1}`);
+  if(!hasXiangqiMove(n.board,-s)){n.phase='ended';n.winner=player;}else if(n.moves.length>=600){n.phase='ended';n.winner='draw';}else n.turn=opponent(player);
+  return n;
+ }
  if(action.type!=='move'||!Number.isInteger(action.index))return fail() as never;
  const w=g.kind==='ttt'?3:7,h=g.kind==='ttt'?3:6,k=g.kind==='ttt'?3:4;
  let index=action.index;

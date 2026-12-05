@@ -1,0 +1,20 @@
+{
+  "set": "Cburnett",
+  "artist": "Colin M. L. Burnett",
+  "license": "GPL-2.0-or-later",
+  "source": "TeX Live mpchess/mpchess-cburnett.mp (existing vector artwork, rendered to SVG using MetaPost)",
+  "assets": {
+    "wk.svg": "a6df3bd15a009756fcfd1c067da93e969db249bf7a30b2b3fdcbf25823f62db0",
+    "wq.svg": "a1ec13a16478a278ba4dd607a34b52cca585dc02e367836b1a316546e59ff234",
+    "wr.svg": "8d408175ed3a06e7636a91b60df9d3284d424ef09568065e3182d19465eaf644",
+    "wb.svg": "e444bad81fbcc9e395dceb4a654f0587f151bec64c51df423a801263485a0d96",
+    "wn.svg": "4a76a3f6fd81cf599f3ace72113943fc2bc8b7849e3fc332a2b8c0094b1b35d7",
+    "wp.svg": "9a56179e565bd0824f73c0a64dc1c181b31671221938dfd0a46d75bcbd127b8f",
+    "bk.svg": "3ebdeb50dec2019332d6f3886bd79e30aefeca50d2d7a8cf1b16a27197829571",
+    "bq.svg": "4de94d9a49bdb5a408d88e68634f36f1ba890b6167ebe9259094be619039f118",
+    "br.svg": "84919ac35b5aacce7d746914d8bdff976cedf7bdec8145e37046c5cdabf49fef",
+    "bb.svg": "c343a7f48ae1b7d3a0d4017642bb9bda76a33a5b8a934151d56d79de80ffc604",
+    "bn.svg": "ccf9fc1633b791a6574e3d63785d951de82c039ffc311e3ea011a7eccd131ce6",
+    "bp.svg": "d14d0fef08f2a445aa100ccb73f36c8be54f2ee366c63aed99e8458636c5907e"
+  }
+}

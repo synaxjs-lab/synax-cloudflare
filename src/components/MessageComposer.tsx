@@ -1,3 +1,4 @@
+import { EMOTES } from '../../shared/personalization';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -17,6 +18,7 @@ import {
 import { AppSettings, ChatMessage } from '../types';
 
 interface MessageComposerProps {
+  favoriteEmotes?: string[];
   onSendMessage: (payload: {
     text?: string;
     type?: 'text' | 'image' | 'video' | 'file' | 'voice';
@@ -42,6 +44,7 @@ const COMMON_EMOJIS = [
 ];
 
 export const MessageComposer: React.FC<MessageComposerProps> = ({
+  favoriteEmotes = COMMON_EMOJIS.slice(0,6),
   onSendMessage,
   onTyping,
   onUpload,
@@ -54,6 +57,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
 }) => {
   const [text, setText] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [emoteTab,setEmoteTab]=useState<'favorites'|'all'>('favorites');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadFileName, setUploadFileName] = useState('');
@@ -431,8 +435,9 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
             exit={{ opacity: 0, y: 10, scale: 0.95 }}
             className="absolute bottom-full left-4 mb-2 p-3 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl z-30 max-w-xs"
           >
-            <div className="grid grid-cols-5 gap-2 text-xl">
-              {COMMON_EMOJIS.map((emoji) => (
+            <div className="sx-emote-tabs"><button type="button" aria-pressed={emoteTab==='favorites'} onClick={()=>setEmoteTab('favorites')}>Favorites</button><button type="button" aria-pressed={emoteTab==='all'} onClick={()=>setEmoteTab('all')}>All emotes</button></div>
+            <div className="sx-composer-emotes grid grid-cols-5 gap-2 text-xl">
+              {(emoteTab==='favorites'?favoriteEmotes:EMOTES).map((emoji) => (
                 <button
                   key={emoji}
                   type="button"

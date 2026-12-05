@@ -1,0 +1,1 @@
+All 12 Cburnett artwork assets are bundled. SVG XML parsing and rendering passed for all 12, checksums recorded. No production build or live gameplay test performed. Existing backend unchanged. Preserve deployed wrangler.jsonc. No import command needed.

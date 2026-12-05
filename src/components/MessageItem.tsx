@@ -33,6 +33,7 @@ interface MessageItemProps {
   onDelete: (messageId: string) => void;
   onOpenImage: (url: string) => void;
   animateOnMount?: boolean;
+  favoriteReactions?: string[];
 }
 
 const QUICK_REACTIONS = ['❤️', '✨', '🌙', '🔥', '😊', '🤍'];
@@ -110,6 +111,7 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({
   onDelete,
   onOpenImage,
   animateOnMount = false,
+  favoriteReactions = QUICK_REACTIONS,
 }) => {
   const isMe = message.senderId === currentUserId;
   const isSystem = message.senderId === 'system' || message.type === 'system';
@@ -689,7 +691,7 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({
                   className="absolute bottom-full left-0 mb-1 flex items-center gap-0.5 p-1.5 rounded-2xl bg-slate-950 border border-slate-700 shadow-xl z-50"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  {QUICK_REACTIONS.map((emoji) => (
+                  {favoriteReactions.map((emoji) => (
                     <button
                       key={emoji}
                       type="button"
@@ -810,7 +812,7 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  {QUICK_REACTIONS.map((emoji) => (
+                  {favoriteReactions.map((emoji) => (
                     <button
                       key={emoji}
                       type="button"
