@@ -1,0 +1,5 @@
+Workspace 1.3 validation
+34 offline tests passed, 0 failed.
+44 TypeScript/TSX files syntax-checked, 0 errors.
+Production build not run: npm offline dependency installation ENOTCACHED.
+Browser UI, live Cloudflare, multiplayer and OPFS integration not verified.

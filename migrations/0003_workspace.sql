@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS synax_workspace_status (user_id TEXT PRIMARY KEY CHECK(user_id IN ('person_1','person_2')), activity TEXT NOT NULL DEFAULT '', privacy TEXT NOT NULL DEFAULT 'exact', focus_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS synax_workspace_games (kind TEXT PRIMARY KEY, version INTEGER NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL);
