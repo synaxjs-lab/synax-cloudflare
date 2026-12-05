@@ -1,4 +1,4 @@
-import {imageKitConfig,uploadImageKit,fetchImageKit,removeImageKit} from './worker/imagekit';
+import {ImageKitUploadError,imageKitConfig,uploadImageKit,fetchImageKit,removeImageKit} from './worker/imagekit';
 import {IMAGE_UPLOAD_LIMIT,STORED_LIMIT} from './shared/transfer-policy';
 import {imageHostConfig,rasterMime,privateDeliveryUrl} from './worker/image-host';
 import { validReaction } from './shared/personalization.ts';
@@ -1764,16 +1764,22 @@ export function createCloudflareHttpServer() {
       let fileUrl: string;
       if (raster) {
         const cfg=imageKitConfig(runtime().cloudflareEnv);
-        if(!cfg){res.status(503).json({error:'ImageKit is not configured on the Worker. Check IMAGEKIT_PRIVATE_KEY and IMAGEKIT_URL_ENDPOINT.'});return;}
+        if(!cfg)throw new ImageKitUploadError('IK_CONFIG','ImageKit is not configured on the Worker. Check IMAGEKIT_PRIVATE_KEY and IMAGEKIT_URL_ENDPOINT.');
         const id=crypto.randomUUID();
         const hosted=await uploadImageKit(cfg,id,buffer,raster);
         try {
           await runtime().cloudflareEnv.SYNAX_DB.prepare('INSERT INTO synax_hosted_images (id,provider_file_id,path,mime,bytes,created_at) VALUES (?,?,?,?,?,?)').bind(id,hosted.fileId,hosted.path,hosted.mime,buffer.length,Date.now()).run();
-        } catch (e) {try{await removeImageKit(cfg,hosted.fileId);}catch{}throw e;}
+        } catch (e) {try{await removeImageKit(cfg,hosted.fileId);}catch{}throw new ImageKitUploadError('IK_D1','ImageKit uploaded the image, but D1 could not save its reference. Check the hosted-image table and binding.');}
         fileUrl='/api/media/'+id;
       } else fileUrl=await storeSmallMedia(buffer,mime,name);
       res.json({fileUrl,fileName:name.slice(0,180),fileSize:buffer.length});
-    } catch (error) { console.error('SYNAX media upload failed'); res.status(503).json({error:'ImageKit or private voice storage unavailable. Check configuration, storage allowance and connection, then retry.'}); }
+    } catch (error) {
+      const known=error instanceof ImageKitUploadError;
+      const code=known?error.code:raster?'IK_INTERNAL':'VOICE_STORAGE';
+      const message=known?error.message:raster?'Unexpected image upload processing failure.':'Private voice storage unavailable.';
+      console.error('SYNAX media upload failed',code);
+      res.status(503).json({error:message+' ['+code+']',code});
+    }
 
   });
 

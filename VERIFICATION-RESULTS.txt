@@ -1,6 +1,1 @@
-SYNAX Workspace 2.2
-Base: SYNAX-Workspace-2.1-Full.zip
-Node 22.16.0: npm run test:offline — 69 passed, 0 failed.
-TypeScript transpileModule syntax checks: 52 files, 0 errors.
-New tests: routing, ImageKit config, independent HMAC signature check, mocked private upload, mocked image delivery, idempotent D1 metadata schema, source-level composer/API integration.
-Production build/full semantic typecheck not performed (project dependencies not installed in working directory). Live ImageKit, Worker deployment and two-device transfer unverified. No credentials used.
+SYNAX 2.2.1: Node 22.16.0, 70 offline tests passed (including mocked diagnostic errors). Production build and live deployment not tested.

@@ -65,3 +65,16 @@ test('composer and authenticated upload route use the new automatic routing',()=
  const delivery=server.slice(server.indexOf("app.get('/api/media/:id'"),server.indexOf('// ADMIN PANEL CONTROLS API',server.indexOf("app.get('/api/media/:id'")));
  assert.ok(delivery.indexOf('getSessionFromSupabase')<delivery.indexOf('fetchImageKit'));assert.match(delivery,/private, no-store/);assert.match(delivery,/SYNAX_MEDIA/);
 });
+
+test('upload diagnostics distinguish rejection, transport and privacy failure without leaking upstream content',async()=>{
+ const old=globalThis.fetch;try{
+ for(const status of [400,401,403,413,429,500]){
+  globalThis.fetch=async()=>new Response('sensitive upstream text',{status});
+  await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_HTTP_'+status&&!e.message.includes('sensitive upstream text')&&!e.message.includes(cfg.secret));
+ }
+ globalThis.fetch=async()=>{throw new Error('sensitive upstream text');};
+ await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_NETWORK'&&!e.message.includes('sensitive upstream text'));
+ globalThis.fetch=async()=>Response.json({fileId:'123456789abc',filePath:path,fileType:'image',isPrivateFile:false});
+ await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_PRIVATE_CONFIRM');
+ }finally{globalThis.fetch=old;}
+});
