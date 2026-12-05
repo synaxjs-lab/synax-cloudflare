@@ -1,25 +1,6 @@
-SYNAX 2.1
-inary squares and requires exact home rolls
-  ---
-  duration_ms: 0.299401
-  type: 'test'
-  ...
-# Subtest: resignation gives the other user a win
-ok 62 - resignation gives the other user a win
-  ---
-  duration_ms: 0.110597
-  type: 'test'
-  ...
-1..62
-# tests 62
-# suites 0
-# pass 62
-# fail 0
-# cancelled 0
-# skipped 0
-# todo 0
-# duration_ms 886.442061
-
-TypeScript syntax: {"files":51,"errors":[]}
-
-SVG XML parse: 2/2. Production build and live deployment not tested.
+SYNAX Workspace 2.2
+Base: SYNAX-Workspace-2.1-Full.zip
+Node 22.16.0: npm run test:offline — 69 passed, 0 failed.
+TypeScript transpileModule syntax checks: 52 files, 0 errors.
+New tests: routing, ImageKit config, independent HMAC signature check, mocked private upload, mocked image delivery, idempotent D1 metadata schema, source-level composer/API integration.
+Production build/full semantic typecheck not performed (project dependencies not installed in working directory). Live ImageKit, Worker deployment and two-device transfer unverified. No credentials used.

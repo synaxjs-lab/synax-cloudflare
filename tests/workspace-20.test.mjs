@@ -12,8 +12,8 @@ function database(){
  const db={prepare(sql){return {bind(...args){return {run(){return {meta:{changes:Number(raw.prepare(sql).run(...args).changes)}};},first(){return raw.prepare(sql).get(...args)||null;}};}};}};
  return {db,raw};
 }
-test('all video sizes use direct transfer; small images and documents use stored',()=>{
- assert.equal(attachmentRoute('video/mp4','tiny.mp4',1),'direct');assert.equal(attachmentRoute('','tiny.mov',1),'direct');assert.equal(attachmentRoute('image/png','photo.png',40),'stored');assert.equal(attachmentRoute('application/pdf','file.pdf',1),'stored');assert.equal(attachmentRoute('application/pdf','file.pdf',6000000),'direct');
+test('all videos and documents use direct transfer; photos use hosted uploads',()=>{
+ assert.equal(attachmentRoute('video/mp4','tiny.mp4',1),'direct');assert.equal(attachmentRoute('','tiny.mov',1),'direct');assert.equal(attachmentRoute('image/png','photo.png',40),'stored');assert.equal(attachmentRoute('application/pdf','file.pdf',1),'direct');assert.equal(attachmentRoute('application/pdf','file.pdf',6000000),'direct');
  assert.equal(validTransferMeta({...meta,name:'video.mp4',mime:'video/mp4'}),false);assert.ok(ACK_BYTES<WINDOW_BYTES);
 });
 test('stored upload requires partner approval, matching metadata and a single use',async()=>{

@@ -1,3 +1,4 @@
+import { IMAGE_UPLOAD_LIMIT } from '../../shared/transfer-policy';
 import { ServerClock } from './clock';
 
 import {
@@ -834,7 +835,9 @@ export const ApiService = {
     if (!token) throw new Error('Not authenticated');
     const fileName = originalName || (file as File).name || 'upload.bin';
 
-    if (!file.size || file.size > 5*1024*1024) throw new Error('Use Direct Transfer for files above 5 MB; choose a nonempty file.');
+    const image=isImageFile(file,fileName);
+    const limit=image?IMAGE_UPLOAD_LIMIT:5*1024*1024;
+    if (!file.size || file.size > limit) throw new Error(image?'Choose a nonempty image up to 10 MB.':'Choose a nonempty voice note up to 5 MB.');
     if (isVideoFile(file,fileName) && !String(file.type).startsWith('audio/')) throw new Error('Videos must use direct transfer.');
     const mime = isImageFile(file,fileName) ? inferMediaMimeType(file,fileName,'image') : file.type || 'application/octet-stream';
     return await new Promise((resolve,reject)=>{

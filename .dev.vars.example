@@ -6,3 +6,8 @@ SYNAX_ADMIN_INITIAL_PASSWORD=replace-with-third-password
 # SYNAX_IMAGE_CLOUD_NAME=
 # SYNAX_IMAGE_API_KEY=
 # SYNAX_IMAGE_API_SECRET=
+
+# ImageKit private image upload (configure real values as Worker variables/secrets)
+# IMAGEKIT_PUBLIC_KEY=
+# IMAGEKIT_PRIVATE_KEY=
+# IMAGEKIT_URL_ENDPOINT=https://ik.imagekit.io/your_id

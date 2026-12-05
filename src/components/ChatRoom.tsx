@@ -1923,7 +1923,6 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
           onSendMessage={handleSendMessage}
           onTyping={handleTyping}
           onUpload={handleUpload}
-          onApproveAttachment={(file)=>directTransferRef.current?.approveFile(file)??Promise.reject(new Error('Attachment approval is unavailable.'))}
           onDirectTransfer={(file,onProgress)=>directTransferRef.current?.sendFile(file,onProgress)??Promise.reject(new Error('Direct transfer is unavailable.'))}
           isExpired={shouldBlockMessagingForExpiredTime}
           settings={settings}

@@ -15,6 +15,9 @@ interface Env {
   // Cloudflare TURN credentials must be stored as Worker Secrets.
   CLOUDFLARE_TURN_KEY_ID?: string;
   CLOUDFLARE_TURN_API_TOKEN?: string;
+  IMAGEKIT_PUBLIC_KEY?: string;
+  IMAGEKIT_PRIVATE_KEY?: string;
+  IMAGEKIT_URL_ENDPOINT?: string;
   SYNAX_IMAGE_CLOUD_NAME?: string;
   SYNAX_IMAGE_API_KEY?: string;
   SYNAX_IMAGE_API_SECRET?: string;

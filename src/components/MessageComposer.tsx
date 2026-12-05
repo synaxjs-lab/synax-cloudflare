@@ -1,4 +1,4 @@
-import {attachmentKind,attachmentRoute} from '../../shared/transfer-policy';
+import {attachmentKind,attachmentRoute,IMAGE_UPLOAD_LIMIT} from '../../shared/transfer-policy';
 import { EMOTES } from '../../shared/personalization';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -31,7 +31,6 @@ interface MessageComposerProps {
   }) => Promise<void>;
   onTyping: (isTyping: boolean) => void;
   onUpload: (file: File | Blob, name?: string, onProgress?: (progress: number) => void, approvalId?:string) => Promise<{ fileUrl: string; fileName: string; fileSize: number }>;
-  onApproveAttachment: (file:File)=>Promise<string>;
   onDirectTransfer?: (file:File,onProgress?:(progress:number)=>void)=>Promise<void>;
   isExpired?: boolean;
   settings?: AppSettings;
@@ -51,7 +50,6 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
   onTyping,
   onUpload,
   onDirectTransfer,
-  onApproveAttachment,
   isExpired = false,
   settings,
   replyingTo,
@@ -319,12 +317,12 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
             await onDirectTransfer(file,progress=>setUploadProgress(Math.min(99.9,(completedBytes+weight*progress/100)/totalBytes*100)));
             completedBytes+=weight;successCount++;setUploadProgress(Math.min(99.9,completedBytes/totalBytes*100));continue;
           }
-          const approvalId=await onApproveAttachment(file);
+          if(file.size>IMAGE_UPLOAD_LIMIT)throw new Error('Image is larger than 10 MB. Resize it and select it again.');
           const uploadResult = await onUpload(file, undefined, (progress) => {
             const bounded = Math.max(0, Math.min(100, progress));
             const batchProgress = ((completedBytes + weight * (bounded / 100)) / totalBytes) * 100;
             setUploadProgress(Math.max(0, Math.min(99.9, batchProgress)));
-          },approvalId);
+          });
           await onSendMessage({
             type: expectedType,
             fileUrl: uploadResult.fileUrl,
@@ -547,14 +545,13 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
                 ref={fileInputRef}
                 onChange={handleFileChange}
                 className="hidden"
-                accept="image/*,video/*,.pdf,.doc,.docx,.zip,.txt"
               />
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
                 className="min-w-11 min-h-11 p-2.5 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-900 transition-colors shrink-0 flex items-center justify-center"
-                title="Send file or photo"
+                title="Send photos instantly; videos and files via direct transfer"
               >
                 {isUploading ? (
                   <span className="relative flex h-6 w-6 items-center justify-center" aria-label={`Uploading ${Math.round(uploadProgress)}%`}>
