@@ -1,0 +1,3 @@
+SYNAX_PERSON_1_INITIAL_PASSWORD=replace-with-unique-password
+SYNAX_PERSON_2_INITIAL_PASSWORD=replace-with-another-password
+SYNAX_ADMIN_INITIAL_PASSWORD=replace-with-third-password

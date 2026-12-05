@@ -1,0 +1,18 @@
+import { ApiService } from './api';
+export async function workspace(path:string, body?:unknown, signal?:AbortSignal, timeoutMs=15000) {
+ const token=ApiService.getToken();if(!token)throw new Error('Sign in again.');
+ const binary=body instanceof Blob;
+ const controller=new AbortController();
+ const abort=()=>controller.abort();
+ if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
+ const timer=window.setTimeout(abort,timeoutMs);
+ try {
+  const res=await fetch('/api/workspace/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:`Bearer ${token}`,...(body===undefined?{}:{'Content-Type':binary?body.type:'application/json'})},body:body===undefined?undefined:binary?body:JSON.stringify(body),signal:controller.signal,cache:'no-store'});
+  if(res.ok&&path==='background/image')return await res.blob();
+  const data=await res.json().catch(()=>({error:'Server returned an unexpected response.'}));
+  if(!res.ok)throw new Error(data.error||`Request failed (${res.status})`);
+  return data;
+ } finally {window.clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+export type Status={activity:string;privacy:'exact'|'rounded'|'hidden';focus_until:number};
+export const emptyStatus:Status={activity:'',privacy:'exact',focus_until:0};

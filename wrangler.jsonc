@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "synax-cloudflare",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-09-26",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": ["30 18 * * *"]
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/ws"
+    ]
+  },
+  "d1_databases": [{"binding":"SYNAX_DB","database_name":"synax-db","database_id":"REPLACE_WITH_D1_DATABASE_ID"}],
+  "kv_namespaces": [{"binding":"SYNAX_MEDIA","id":"REPLACE_WITH_KV_NAMESPACE_ID"}],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SYNAX_REALTIME_HUB",
+        "class_name": "SynaxRealtimeHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "SynaxRealtimeHub"
+      ]
+    }
+  ]
+}
