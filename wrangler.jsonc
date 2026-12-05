@@ -22,8 +22,8 @@
       "/ws"
     ]
   },
-  "d1_databases": [{"binding":"SYNAX_DB","database_name":"synax-db","database_id":"REPLACE_WITH_D1_DATABASE_ID"}],
-  "kv_namespaces": [{"binding":"SYNAX_MEDIA","id":"REPLACE_WITH_KV_NAMESPACE_ID"}],
+  "d1_databases": [{"binding":"SYNAX_DB","database_name":"synax-db","database_id":"db27f50b-f11f-4b81-899c-c1c191d32bd3"}],
+  "kv_namespaces": [{"binding":"SYNAX_MEDIA","id":"441b0865b1c74965a745b2aa759e6c0b"}],
   "durable_objects": {
     "bindings": [
       {
