@@ -11,3 +11,7 @@ See [DEPLOY-WORKSPACE.md](DEPLOY-WORKSPACE.md) for configuration and [VERIFICATI
 
 ## Workspace 2.0
 See [WORKSPACE-2.0.md](WORKSPACE-2.0.md) for transfer approvals, improved direct transfer, optional private image host setup, chess performance, deployment and live verification steps.
+
+
+## Workspace 2.1
+See [Admin & Classic Ludo release notes](WORKSPACE-2.1.md).

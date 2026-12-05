@@ -28,7 +28,7 @@ test('ludo requires a six to leave base and rejects out-of-turn or repeated roll
 test('ludo captures on ordinary squares and requires exact home rolls',()=>{
  let g=start('ludo');g.tokens=[[1,-1,-1,-1],[29,-1,-1,-1]];g.die=2;
  g=move(g,A,0);assert.equal(g.tokens[1][0],-1);assert.equal(g.turn,A);
- g.tokens[0]=[56,57,57,57];g.die=2;assert.deepEqual(ludoChoices(g),[]);assert.throws(()=>move(g,A,0));
+ g.tokens[0]=[55,56,56,56];g.die=2;assert.deepEqual(ludoChoices(g),[]);assert.throws(()=>move(g,A,0));
  g.die=1;g=move(g,A,0);assert.equal(g.winner,A);
 });
 test('resignation gives the other user a win',()=>{

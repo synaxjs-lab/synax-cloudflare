@@ -1,15 +1,16 @@
+import {ludoCanMove,ludoFinish,ludoTrackIndex,safe} from '../shared/ludo-layout.ts';
 import {initialXiangqi,legalXiangqi,hasXiangqiMove} from '../shared/xiangqi.ts';
 export type Player = 'person_1'|'person_2';
 export type Kind = 'chess'|'ludo'|'ttt'|'connect4'|'xiangqi';
 export const kinds: Kind[] = ['chess','ludo','ttt','connect4','xiangqi'];
 export const opponent = (p: Player): Player => p === 'person_1' ? 'person_2' : 'person_1';
-export type Game = {kind:Kind; phase:'invite'|'playing'|'ended'; host:Player; turn:Player; winner:Player|'draw'|null; board:number[]; tokens:number[][]; die:number; moves:string[]; fen:string; drawOffer?:Player|null; lastMove?:{from:string;to:string}};
+export type Game = {kind:Kind; phase:'invite'|'playing'|'ended'; host:Player; turn:Player; winner:Player|'draw'|null; board:number[]; tokens:number[][]; die:number; ludoVersion?:number; lastDie?:number; sixes?:number; moves:string[]; fen:string; drawOffer?:Player|null; lastMove?:{from:string;to:string}};
 export function newGame(kind:Kind, host:Player):Game {
- return {kind,phase:'invite',host,turn:host,winner:null,board:kind==='xiangqi'?initialXiangqi():Array(kind==='connect4'?42:9).fill(0),tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],die:0,moves:[],fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'};
+ return {kind,phase:'invite',host,turn:host,winner:null,board:kind==='xiangqi'?initialXiangqi():Array(kind==='connect4'?42:9).fill(0),tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],die:0,...(kind==='ludo'?{ludoVersion:2,lastDie:0,sixes:0}:{}),moves:[],fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'};
 }
 export function ludoChoices(g:Game):number[] {
  const side=g.turn===g.host?0:1;
- return g.tokens[side].flatMap((n,i)=> (n===-1?g.die===6:n<57&&n+g.die<=57)&&g.die>0?[i]:[]);
+ return g.tokens[side].flatMap((n,i)=> ludoCanMove(n,g.die,g.ludoVersion)?[i]:[]);
 }
 export function playGame(g:Game, player:Player, action:any, roll=()=>Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*6)+1):Game {
  const n:Game=JSON.parse(JSON.stringify(g));
@@ -25,17 +26,27 @@ export function playGame(g:Game, player:Player, action:any, roll=()=>Math.floor(
  const side=player===g.host?0:1;
  if(g.kind==='ludo'){
   if(action.type==='roll'&&!g.die){
-   n.die=roll(); if(!ludoChoices(n).length){n.turn=opponent(player);n.die=0;} return n;
+   n.die=roll();
+   if(!Number.isInteger(n.die)||n.die<1||n.die>6)return fail() as never;
+   n.lastDie=n.die;
+   if(g.ludoVersion===2){
+    n.sixes=n.die===6?(g.sixes||0)+1:0;
+    if(n.sixes>=3){n.turn=opponent(player);n.die=0;n.sixes=0;return n;}
+   }
+   if(!ludoChoices(n).length){
+    if(n.die!==6||g.ludoVersion!==2){n.turn=opponent(player);n.sixes=0;}
+    n.die=0;
+   } return n;
   }
   const i=action.index;
   if(action.type!=='move'||!Number.isInteger(i)||!ludoChoices(g).includes(i))return fail() as never;
   const old=n.tokens[side][i]; const next=old===-1?0:old+g.die; n.tokens[side][i]=next;
-  const absolute=(next+side*26)%52; let capture=false;
-  if(next<52 && ![0,8,13,21,26,34,39,47].includes(absolute)){
-   n.tokens[1-side]=n.tokens[1-side].map(x=>{if(x>=0&&x<52&&(x+(1-side)*26)%52===absolute){capture=true;return -1;}return x;});
+  const absolute=ludoTrackIndex(side,next,g.ludoVersion); let capture=false;
+  if(absolute>=0 && !safe.includes(absolute)){
+   n.tokens[1-side]=n.tokens[1-side].map(x=>{if(ludoTrackIndex(1-side,x,g.ludoVersion)===absolute){capture=true;return -1;}return x;});
   }
-  if(n.tokens[side].every(x=>x===57)){n.phase='ended';n.winner=player;}
-  else if(g.die!==6&&!capture)n.turn=opponent(player);
+  if(n.tokens[side].every(x=>x===ludoFinish(g.ludoVersion))){n.phase='ended';n.winner=player;}
+  else if(g.die!==6&&!capture&&!(g.ludoVersion===2&&next===ludoFinish(g.ludoVersion))){n.turn=opponent(player);n.sixes=0;}
   n.die=0; return n;
  }
  if(g.kind==='chess')return fail() as never;

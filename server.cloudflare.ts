@@ -999,14 +999,18 @@ async function getPersistentPresenceSummary() {
 }
 
 async function resetPersistentUsage(userId: 'person_1' | 'person_2', now = Date.now()) {
+  const date = getIndiaDateKey(now);
+  await runtime().cloudflareEnv.SYNAX_DB.prepare(`INSERT INTO synax_user_usage
+    (user_id,continuous_used_seconds,daily_used_seconds,daily_usage_date,active,last_seen,updated_at,usage_version)
+    VALUES (?,0,0,?,0,?,?,1)
+    ON CONFLICT(user_id) DO UPDATE SET continuous_used_seconds=0,daily_used_seconds=0,
+    daily_usage_date=excluded.daily_usage_date,
+    last_seen=CASE WHEN last_seen=0 THEN excluded.last_seen ELSE last_seen END,
+    last_heartbeat=CASE WHEN active=1 THEN excluded.last_seen ELSE last_heartbeat END,
+    active_started_at=CASE WHEN active=1 THEN excluded.last_seen ELSE NULL END,
+    updated_at=excluded.updated_at,usage_version=usage_version+1`)
+    .bind(userId,date,now,new Date(now).toISOString()).run();
   const usage = await loadUsageRow(userId);
-  usage.continuous_used_seconds = 0;
-  usage.daily_used_seconds = 0;
-  usage.daily_usage_date = getIndiaDateKey(now);
-  usage.last_seen = usage.last_seen || now;
-  usage.last_heartbeat = usage.active ? now : usage.last_heartbeat;
-  usage.active_started_at = usage.active ? now : null;
-  await saveUsageRow(usage);
   return computeTimeStatusFromUsage(userId, usage, now);
 }
 
@@ -1966,8 +1970,7 @@ export function createCloudflareHttpServer() {
     await deleteSessionFromSupabase(token, session.userId);
     res.append('Set-Cookie','synax_media=; Path=/api/media/; HttpOnly; Secure; SameSite=Strict; Max-Age=0');
     delete runtime().db.sessions[token];
-    saveDbSync();
-    await flushPersistence();
+    // Sessions are persisted directly in D1; do not rewrite shared settings on logout.
     // Realtime presence is owned by the Durable Object. Do not broadcast the
     // persistent timer table here: that snapshot can lag behind live sockets
     // and overwrite an authoritative ONLINE state in connected clients.
@@ -2720,7 +2723,6 @@ export function createCloudflareHttpServer() {
       if (person_2.allowedMinutes !== undefined) u2.allowedMinutes = Number(person_2.allowedMinutes);
     }
 
-    saveDbSync();
     addLog('Admin', 'Updated Person Identities / Credentials', 'Names, logos or limits modified');
     await flushPersistence();
 
@@ -2757,7 +2759,6 @@ export function createCloudflareHttpServer() {
     runtime().db.users[userId].isLocked = isLocked;
     runtime().db.users[userId].lockReason = lockReason || undefined;
 
-    saveDbSync();
     addLog('Admin', isLocked ? `Locked ${runtime().db.users[userId].name}` : `Unlocked ${runtime().db.users[userId].name}`, lockReason, isLocked ? 'alert' : 'info');
     await flushPersistence();
 
@@ -2775,7 +2776,10 @@ export function createCloudflareHttpServer() {
   // Admin: Reset Time / Grant Extra Time
   app.post('/api/admin/user/:id/reset-time', requireAdminAuth, async (req: Request, res: Response) => {
     const userId = req.params.id as 'person_1' | 'person_2';
-    const { setMinutes, addMinutes, resetSession } = req.body;
+    const { setMinutes, addMinutes, resetSession } = req.body || {};
+    if ((resetSession !== undefined && typeof resetSession !== 'boolean') || (setMinutes !== undefined && typeof setMinutes !== 'number') || (addMinutes !== undefined && typeof addMinutes !== 'number') || (setMinutes != null && addMinutes != null) || (setMinutes == null && addMinutes == null && !resetSession)) {
+      res.status(400).json({ error: 'Provide one valid time adjustment.' }); return;
+    }
 
     if (userId !== 'person_1' && userId !== 'person_2') {
       res.status(400).json({ error: 'Invalid user' });
@@ -2784,6 +2788,9 @@ export function createCloudflareHttpServer() {
 
     const user = runtime().db.users[userId] as any;
 
+    if (addMinutes != null && (!Number.isFinite(Number(addMinutes)) || Math.abs(Number(addMinutes)) > 10080)) {
+      res.status(400).json({error:'Invalid time adjustment.'}); return;
+    }
     // SET EXACT LIMIT:
     // adminSetTimeLimit() sends { setMinutes: N }. The previous endpoint
     // ignored this field, so the input appeared to save but the server kept
@@ -2791,8 +2798,8 @@ export function createCloudflareHttpServer() {
     let didSetLimit = false;
     if (setMinutes !== undefined && setMinutes !== null && setMinutes !== '') {
       const parsed = Number(setMinutes);
-      if (!Number.isFinite(parsed) || parsed < 1) {
-        res.status(400).json({ error: 'Time limit must be at least 1 minute.' });
+      if (!Number.isFinite(parsed) || parsed < 1 || parsed > 10080) {
+        res.status(400).json({ error: 'Time limit must be between 1 and 10080 minutes.' });
         return;
       }
 
@@ -2816,20 +2823,18 @@ export function createCloudflareHttpServer() {
     // ADD / REMOVE TIME FROM THE CONFIGURED LIMIT.
     if (addMinutes !== undefined && addMinutes !== null) {
       const delta = Number(addMinutes);
-      if (!Number.isFinite(delta)) {
+      if (!Number.isFinite(delta) || Math.abs(delta)>10080) {
         res.status(400).json({ error: 'Invalid time adjustment.' });
         return;
       }
 
       user.allowedMinutes = Math.max(
         1,
-        Math.floor(Number(user.allowedMinutes || 60) + delta)
+        Math.min(10080, Math.floor(Number(user.allowedMinutes || 60) + delta))
       );
 
       await runtime().cloudflareEnv.SYNAX_DB.prepare('UPDATE synax_sessions SET allowed_seconds=? WHERE user_id=?').bind(user.allowedMinutes * 60,userId).run();
     }
-
-    saveDbSync();
 
     const newStatus = await getPersistentTimeRemaining(userId);
 
@@ -2852,8 +2857,6 @@ export function createCloudflareHttpServer() {
     });
 
     // Also push the updated configured limit to identity/admin views.
-    if (person_1?.password) await revokeAccountSessions('person_1');
-    if (person_2?.password) await revokeAccountSessions('person_2');
     broadcast({
       type: 'identities:updated',
       person_1: {
@@ -2881,7 +2884,7 @@ export function createCloudflareHttpServer() {
   // Admin: Update App & Communication Settings
   app.put('/api/admin/settings', requireAdminAuth, async (req: Request, res: Response) => {
     const newSettings = req.body;
-    if (!newSettings || typeof newSettings !== 'object' || Array.isArray(newSettings) || Object.keys(newSettings).some(k=>!Object.hasOwn(runtime().db.settings,k))) {
+    if (!newSettings || typeof newSettings !== 'object' || Array.isArray(newSettings) || Object.keys(newSettings).some(k=>!Object.hasOwn(runtime().db.settings,k) && !['showTimerToUsers','dailyResetAtMidnight'].includes(k))) {
       res.status(400).json({ error: 'Invalid settings payload.' });
       return;
     }
@@ -2893,9 +2896,15 @@ export function createCloudflareHttpServer() {
       }
     }
 
+    if ((newSettings.showTimerToUsers !== undefined && typeof newSettings.showTimerToUsers !== 'boolean') ||
+        (newSettings.warningMinutes !== undefined && (!Array.isArray(newSettings.warningMinutes) || newSettings.warningMinutes.length>20 || newSettings.warningMinutes.some((n:any)=>typeof n!=='number'||!Number.isFinite(n)||n<0||n>10080)))) {
+      res.status(400).json({error:'Invalid timer display settings.'}); return;
+    }
     runtime().db.settings = {
       ...runtime().db.settings,
       ...newSettings,
+      timeStrategy: 'daily',
+      dailyResetAtMidnight: true,
       restrictionsOnExpire: {
         ...runtime().db.settings.restrictionsOnExpire,
         ...(newSettings.restrictionsOnExpire || {})
@@ -2906,7 +2915,6 @@ export function createCloudflareHttpServer() {
       }
     };
 
-    saveDbSync();
     addLog('Admin', 'Settings Updated', 'Appearance, time rules or communication features updated');
     await flushPersistence();
 
@@ -3030,7 +3038,6 @@ export function createCloudflareHttpServer() {
 
     runtime().db.admin.passwordHash = await credentialOperation('hash', newPassword);
     await runtime().cloudflareEnv.SYNAX_DB.prepare('DELETE FROM synax_login_attempts WHERE attempt_key=?').bind('admin').run();
-    saveDbSync();
     addLog('Admin', 'Password Changed', 'Master administrator password successfully updated');
     await flushPersistence();
     await revokeAccountSessions('admin',(req as any).session.token);
@@ -3047,7 +3054,8 @@ export function createCloudflareHttpServer() {
       if (res.headersSent) return next(err);
       const status = err instanceof StateConflict ? 409 : Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
       res.status(status).json({
-        error: status === 409 ? 'Settings changed in another request. Refresh and try again.' : 'SYNAX API request failed.',
+        error: status === 409 ? 'Settings changed in another request. Refresh and try again.' : req.path.startsWith('/api/admin/') ? 'Admin request failed (HTTP '+status+'). Refresh the admin overview before retrying; a change may already have been saved.' : 'SYNAX API request failed.',
+        code: status === 409 ? 'STATE_CONFLICT' : req.path.startsWith('/api/admin/') ? 'ADMIN_WRITE_FAILED' : 'API_REQUEST_FAILED',
         detail: err instanceof Error ? err.message : String(err || 'Unknown server error'),
       });
       return;

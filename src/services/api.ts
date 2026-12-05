@@ -1033,7 +1033,9 @@ export const ApiService = {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     });
-    return res.json();
+    const data = await res.json().catch(()=>({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to clear chat history');
+    return data;
   },
 
   async adminUpdatePassword(currentPassword: string, newPassword: string) {

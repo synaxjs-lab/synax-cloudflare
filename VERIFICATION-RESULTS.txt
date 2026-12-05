@@ -1,17 +1,25 @@
-SYNAX Workspace 2.0
-Offline test suite: PASS
-1..55
-# tests 55
+SYNAX 2.1
+inary squares and requires exact home rolls
+  ---
+  duration_ms: 0.299401
+  type: 'test'
+  ...
+# Subtest: resignation gives the other user a win
+ok 62 - resignation gives the other user a win
+  ---
+  duration_ms: 0.110597
+  type: 'test'
+  ...
+1..62
+# tests 62
 # suites 0
-# pass 55
+# pass 62
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 729.6552
+# duration_ms 886.442061
 
-TypeScript transpilation syntax check: {"files":51,"errors":[]}
-Production build: NOT VERIFIED; dependencies unavailable or build failed
-sh: 1: vite: Permission denied
+TypeScript syntax: {"files":51,"errors":[]}
 
-Live WebRTC transfers, Cloudinary uploads, live multiplayer, full typechecking and browser performance profiling: not performed.
+SVG XML parse: 2/2. Production build and live deployment not tested.

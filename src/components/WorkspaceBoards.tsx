@@ -1,7 +1,7 @@
 import {chessPieceUrl, chessPieceName, sanPiece, type ChessPieceCode} from '../../shared/chess-art';
 import {clockLeft} from '../../shared/chess-clock';
 import {legalXiangqi,inXiangqiCheck} from '../../shared/xiangqi';
-import {track,safe,tokenPosition} from '../../shared/ludo-layout';
+import {track,safe,tokenPosition,ludoCanMove,ludoFinish,ludoLaneStart} from '../../shared/ludo-layout';
 import React,{useMemo,useState,useRef,useLayoutEffect,useEffect} from 'react';
 import {Chess} from 'chess.js';
 export function ChessBoard({game,side,can,busy,act,now=Date.now()}:{game:any;side:number;can:boolean;busy:boolean;act:(body:any)=>void;now?:number}){
@@ -43,17 +43,42 @@ export function ChessBoard({game,side,can,busy,act,now=Date.now()}:{game:any;sid
   {promote&&<div className="sx-promotion"><strong>Choose promotion</strong><div className="sx-tool-options">{['q','r','b','n'].map(piece=><button key={piece} onClick={()=>{const move=promote;setPromote(null);setSelected('');act({type:'move',...move,promotion:piece});}}><img className="sx-promote-piece" src={chessPieceUrl(color,piece as ChessPieceCode)} alt={chessPieceName[piece as ChessPieceCode]}/></button>)}<button onClick={()=>setPromote(null)}>Cancel</button></div></div>}
  </div><aside className="sx-game-sidebar"><div className="sx-game-sidebar-head"><h3>Move history</h3><span>{mate?'Checkmate':check?'Check':game.phase==='ended'?'Finished':game.phase==='playing'?'Live match':'Board preview'}</span></div>{moveHistory}<p className="sx-tool-note">Tap a piece and destination on mobile, or drag and drop on desktop. Legal moves are marked.</p></aside></div>;
 }
+const ludoColors=['#db3748','#14a66d','#eab82e','#258cce'];
+const ludoStarts=[0,13,26,39];
+function LudoArtwork(){
+ return <svg className="sx-ludo-art" viewBox="0 0 150 150" aria-hidden="true">
+ <rect width="150" height="150" fill="#fffdf5"/>
+ {[[0,0,0],[90,0,1],[90,90,2],[0,90,3]].map(([x,y,k])=><g key={k}>
+ <rect x={x} y={y} width="60" height="60" fill={ludoColors[k]} stroke="#374151" strokeWidth=".6"/>
+ <rect x={x+8} y={y+8} width="44" height="44" rx="5" fill="#fffdf5" stroke="#374151" strokeWidth=".5"/>
+ {[20,40].flatMap(c=>[20,40].map(r=><circle key={c+'-'+r} cx={x+c} cy={y+r} r="7" fill={ludoColors[k]} fillOpacity={k%2?.11:.22} stroke={ludoColors[k]} strokeWidth="1.2"/>))}
+ {k%2===1&&<text x={x+30} y={y+31.4} textAnchor="middle" fill="#677680" fontSize="4">INACTIVE</text>}
+ </g>)}
+ {track.map(([r,c],i)=>{const k=ludoStarts.indexOf(i);return <g key={i}><rect x={c*10} y={r*10} width="10" height="10" fill={k>=0?ludoColors[k]:'#fffdf5'} stroke="#65717c" strokeWidth=".45"/>{safe.includes(i)&&<text x={c*10+5} y={r*10+7.6} textAnchor="middle" fontSize="7" fill={k>=0?'white':'#718091'}>{k>=0?'➜':'★'}</text>}</g>})}
+ {[0,1,2,3].flatMap(k=>Array.from({length:5},(_,i)=>{const n=i+1;const [r,c]=k===0?[7,n]:k===1?[n,7]:k===2?[7,14-n]:[14-n,7];return <rect key={k+'-'+i} x={c*10} y={r*10} width="10" height="10" fill={ludoColors[k]} stroke="#64717a" strokeWidth=".45"/>}))}
+ <g stroke="#374151" strokeWidth=".4"><path d="M60 60L75 75 60 90Z" fill={ludoColors[0]}/><path d="M60 60L90 60 75 75Z" fill={ludoColors[1]}/><path d="M90 60L90 90 75 75Z" fill={ludoColors[2]}/><path d="M60 90L90 90 75 75Z" fill={ludoColors[3]}/></g>
+ <circle cx="75" cy="75" r="3.4" fill="white" fillOpacity=".9"/>
+ </svg>;
+}
 export function LudoBoard({game,side,can,busy,act}:{game:any;side:number;can:boolean;busy:boolean;act:(body:any)=>void}){
- const valid=(s:number,v:number)=>s===side&&can&&!busy&&!!game.die&&(v===-1?game.die===6:v<57&&v+game.die<=57);
- const tokens=game.tokens.flatMap((xs:number[],s:number)=>xs.map((v,i)=>({s,i,v,pos:tokenPosition(s,i,v)})));
- return <div className="sx-chess-layout sx-ludo-layout"><div className="sx-board-column"><div className="sx-ludo-board" aria-label="Two-player Ludo board">
- {Array.from({length:225},(_,i)=>{const r=Math.floor(i/15),c=i%15,t=track.findIndex(([y,x])=>r===y&&c===x),lane=r===7&&c>=1&&c<=6?0:r===7&&c>=8&&c<=13?1:-1;
- const quadrant=r<6&&c<6?'red':r<6&&c>=9?'green':r>=9&&c<6?'blue':r>=9&&c>=9?'yellow':'';
- const inset=quadrant&&r%9>=1&&r%9<=4&&c%9>=1&&c%9<=4;
- const bg=quadrant?'base-'+quadrant+(inset?' base-inset':''):t>=0?'track':lane===0?'lane-a':lane===1?'lane-b':c===7&&r>=1&&r<=5?'lane-green':c===7&&r>=9&&r<=13?'lane-blue':r>=6&&r<=8&&c>=6&&c<=8?'center center-'+r+'-'+c:'track';
- return <div key={i} style={{gridRow:r+1,gridColumn:c+1}} className={'sx-ludo-cell '+bg+(safe.includes(t)?' safe':'')}>{safe.includes(t)?'☆':''}</div>;})}
- {tokens.map(({s,i,v,pos})=><button key={s+'-'+i} aria-label={`${s===side?'Your':'Partner'} token ${i+1}, ${v<0?'base':v===57?'home':v}`} className={'sx-ludo-token side-'+s+(valid(s,v)?' movable':'')} disabled={!valid(s,v)} style={{gridRow:pos[0]+1,gridColumn:pos[1]+1,transform:`translate(${(i%2-.5)*18}%,${(Math.floor(i/2)-.5)*18}%)`}} onClick={()=>act({type:'move',index:i})} ><span aria-hidden="true" className="sx-token-pin"/><span className="sx-token-number">{i+1}</span></button>)}
- </div></div><aside className="sx-game-sidebar"><h3>Dice & tokens</h3><div className="sx-dice" aria-label={'Dice '+(game.die||'not rolled')}>{game.die?['','⚀','⚁','⚂','⚃','⚄','⚅'][game.die]:'⚄'}</div><button className="sx-tool-primary" disabled={!can||busy||!!game.die||game.phase!=='playing'} onClick={()=>act({type:'roll'})}>Roll dice</button>{game.tokens.map((xs:number[],s:number)=><div key={s}><h3>{s===side?'Your tokens':'Partner tokens'}</h3><div className="sx-tool-options">{xs.map((v,i)=><button key={i} disabled={!valid(s,v)} onClick={()=>act({type:'move',index:i})}>{i+1} · {v<0?'Base':v===57?'Home':v>=52?'Home lane':v+1}</button>)}</div></div>)}<p className="sx-tool-note">Roll six to leave base. Captures grant another turn; safe squares protect tokens. Exact roll to finish. Simplified two-player rules, no blockades.</p></aside></div>;
+ const finish=ludoFinish(game.ludoVersion),lane=ludoLaneStart(game.ludoVersion);
+ const valid=(s:number,v:number)=>s===side&&can&&!busy&&game.phase==='playing'&&ludoCanMove(v,game.die,game.ludoVersion);
+ const tokens=game.tokens.flatMap((xs:number[],s:number)=>xs.map((v,i)=>({s,i,v,pos:tokenPosition(s,i,v,game.ludoVersion)})));
+ const count=(s:number)=>game.tokens[s].filter((v:number)=>v===finish).length;
+ const label=(v:number)=>v<0?'In yard':v===finish?'Home':v>=lane?'Home stretch':'On track';
+ const die=game.die||game.lastDie||0;
+ return <div className="sx-chess-layout sx-ludo-layout sx-ludo-classic"><div className="sx-board-column">
+ <div className="sx-ludo-playerline">{[0,1].map(s=><div key={s} className={'sx-ludo-score side-'+s+(game.turn===(s===0?game.host:game.host==='person_1'?'person_2':'person_1')&&game.phase==='playing'?' active':'')}><img src={'/ludo/'+(s===0?'red':'yellow')+'.svg'} alt=""/><span><strong>{s===side?'You':'Partner'}</strong><small>{s===0?'Red':'Yellow'} · {count(s)}/4 home</small></span></div>)}</div>
+ <div className="sx-ludo-board sx-ludo-classic-board" aria-label="Classic two-player Ludo board">
+ <LudoArtwork/>
+ {tokens.map(({s,i,v,pos})=>{const pile=tokens.filter(t=>t.pos[0]===pos[0]&&t.pos[1]===pos[1]),order=pile.findIndex(t=>t.s===s&&t.i===i);const spread=pile.length>1?Math.min(2.3,5/pile.length):0;
+ return <button type="button" key={s+'-'+i} aria-label={`${s===side?'Your':'Partner'} token ${i+1}, ${label(v)}`} className={'sx-ludo-pawn side-'+s+(valid(s,v)?' movable':'')+(v===finish?' finished':'')} disabled={!valid(s,v)} style={{top:`${(pos[0]+.5)/15*100+(order-(pile.length-1)/2)*spread*.5}%`,left:`${(pos[1]+.5)/15*100+(order-(pile.length-1)/2)*spread}%`,width:pile.length>1?'4.9%':undefined}} onClick={()=>act({type:'move',index:i})}><img src={'/ludo/'+(s===0?'red':'yellow')+'.svg'} alt="" draggable={false}/></button>})}
+ </div></div><aside className="sx-game-sidebar sx-ludo-controls">
+ <h3>{game.phase==='ended'?'Match finished':can?(game.die?'Choose a glowing token':'Your turn · Roll the dice'):'Partner’s turn'}</h3>
+ <div className={'sx-ludo-die'+(busy?' rolling':'')} aria-label={die?'Dice '+die:'Dice not rolled'}>{die?['','⚀','⚁','⚂','⚃','⚄','⚅'][die]:'–'}</div>
+ <button className="sx-tool-primary" disabled={!can||busy||!!game.die||game.phase!=='playing'} onClick={()=>act({type:'roll'})}>Roll dice</button>
+ <div className="sx-ludo-token-options">{game.tokens[side].map((v:number,i:number)=><button key={i} disabled={!valid(side,v)} onClick={()=>act({type:'move',index:i})}><img src={'/ludo/'+(side===0?'red':'yellow')+'.svg'} alt=""/><span><strong>Token {i+1}</strong><small>{label(v)}</small></span></button>)}</div>
+ <p className="sx-tool-note">Six to leave the yard. Stars and entry squares are safe. Exact roll to finish. {game.ludoVersion===2?'Six, capture or reaching home grants another roll; third consecutive six ends the turn.':'Six or capture grants another roll.'} First to bring all four tokens home wins. No blockades in this two-player variant.</p></aside></div>;
 }
 
 const xqNames:Record<string,string>={'1':'帥','2':'仕','3':'相','4':'馬','5':'車','6':'炮','7':'兵','-1':'將','-2':'士','-3':'象','-4':'馬','-5':'車','-6':'砲','-7':'卒'};
