@@ -18,3 +18,7 @@ See [Admin & Classic Ludo release notes](WORKSPACE-2.1.md).
 
 ## Workspace 2.2 — ImageKit + automatic attachment routing
 Read [WORKSPACE-2.2.md](WORKSPACE-2.2.md) for setup, privacy, file limits and deployment checks. Use the existing paperclip to select any file; supported photos are hosted privately, other selected files use direct transfer. Do not reset the database.
+
+## 2.2.2 ImageKit configuration repair
+
+See [WORKSPACE-2.2.2.md](WORKSPACE-2.2.2.md).

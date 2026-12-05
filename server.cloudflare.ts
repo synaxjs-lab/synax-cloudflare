@@ -1764,7 +1764,6 @@ export function createCloudflareHttpServer() {
       let fileUrl: string;
       if (raster) {
         const cfg=imageKitConfig(runtime().cloudflareEnv);
-        if(!cfg)throw new ImageKitUploadError('IK_CONFIG','ImageKit is not configured on the Worker. Check IMAGEKIT_PRIVATE_KEY and IMAGEKIT_URL_ENDPOINT.');
         const id=crypto.randomUUID();
         const hosted=await uploadImageKit(cfg,id,buffer,raster);
         try {
@@ -2632,7 +2631,7 @@ export function createCloudflareHttpServer() {
     const hosted = await runtime().cloudflareEnv.SYNAX_DB.prepare('SELECT path FROM synax_hosted_images WHERE id=?').bind(String(req.params.id)).first();
     if (hosted) {
       try {
-        const cfg=imageKitConfig(runtime().cloudflareEnv);if(!cfg){res.sendStatus(503);return;}
+        const cfg=imageKitConfig(runtime().cloudflareEnv);
         const image=await fetchImageKit(cfg,String(hosted.path));
         res.setHeader('Content-Type',image.mime);
         res.setHeader('X-Content-Type-Options','nosniff');

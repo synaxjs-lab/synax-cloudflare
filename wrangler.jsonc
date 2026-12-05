@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "synax-cloudflare",
   "keep_vars": true,
+  "vars": { "IMAGEKIT_URL_ENDPOINT": "https://ik.imagekit.io/dkwqndemi" },
   "main": "./worker/index.ts",
   "compatibility_date": "2026-09-26",
   "compatibility_flags": [

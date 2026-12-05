@@ -10,10 +10,15 @@ const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','im
 const validId=(id:string)=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
 const safePath=(path:string)=>/^\/synax\/synax_[a-f0-9]{32}\.(jpg|png|webp|gif|avif)$/.test(path);
 export function imageKitConfig(env:any){
- const secret=String(env.IMAGEKIT_PRIVATE_KEY||'').trim(),endpoint=String(env.IMAGEKIT_URL_ENDPOINT||'').trim().replace(/\/+$/,'');
- const publicKey=String(env.IMAGEKIT_PUBLIC_KEY||'').trim();
- if(!secret&&!endpoint&&!publicKey)return null;
- if(!secret||!/^https:\/\/ik\.imagekit\.io\/[A-Za-z0-9_-]+$/.test(endpoint)||!/^[\x21-\x7e]+$/.test(secret)||secret.includes(':'))throw new ImageKitUploadError('IK_CONFIG','ImageKit configuration incomplete or invalid. Check the Worker runtime variables.');
+ const secret=typeof env?.IMAGEKIT_PRIVATE_KEY==='string'?env.IMAGEKIT_PRIVATE_KEY.trim():'';
+ const endpoint=typeof env?.IMAGEKIT_URL_ENDPOINT==='string'?env.IMAGEKIT_URL_ENDPOINT.trim().replace(/\/+$/,''):'';
+ // Public keys are not required for server-side Basic authentication.
+ // Never include credential values (or raw upstream responses) in diagnostics.
+ if(!secret)throw new ImageKitUploadError('IK_KEY_MISSING','IMAGEKIT_PRIVATE_KEY is missing or empty in the deployed Worker. Add it as a Production runtime Secret.');
+ if(secret.startsWith('public_'))throw new ImageKitUploadError('IK_KEY_PUBLIC','IMAGEKIT_PRIVATE_KEY contains a public key. Replace it with the private API key from ImageKit.');
+ if(!/^[\x21-\x7e]+$/.test(secret)||secret.includes(':')||secret.includes('"')||secret.includes("'"))throw new ImageKitUploadError('IK_KEY_FORMAT','IMAGEKIT_PRIVATE_KEY contains invalid characters. Paste only the private key, without quotes, labels or internal spaces.');
+ if(!endpoint)throw new ImageKitUploadError('IK_ENDPOINT_MISSING','IMAGEKIT_URL_ENDPOINT is missing or empty in the deployed Worker.');
+ if(!/^https:\/\/ik\.imagekit\.io\/[A-Za-z0-9_-]+$/.test(endpoint))throw new ImageKitUploadError('IK_ENDPOINT_FORMAT','IMAGEKIT_URL_ENDPOINT is invalid. Use the default HTTPS ImageKit endpoint with no query or extra path.');
  return {secret,endpoint};
 }
 export type ImageKitConfig=NonNullable<ReturnType<typeof imageKitConfig>>;

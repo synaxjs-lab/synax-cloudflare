@@ -18,7 +18,7 @@ test('all images stay on hosted route and all selected non-images use direct tra
  assert.equal(attachmentRoute('','a.jpg',1),'stored');
 });
 test('ImageKit configuration rejects invalid or foreign endpoints',()=>{
- assert.equal(imageKitConfig({}),null);
+ assert.throws(()=>imageKitConfig({}),e=>e.code==='IK_KEY_MISSING');
  assert.throws(()=>imageKitConfig({IMAGEKIT_PUBLIC_KEY:'public_test'}));
  for(const u of ['http://ik.imagekit.io/example','https://attacker.example/example','https://ik.imagekit.io/example?bad=1','https://ik.imagekit.io/example/../other'])assert.throws(()=>imageKitConfig({IMAGEKIT_PRIVATE_KEY:'private_test',IMAGEKIT_URL_ENDPOINT:u}));
  assert.equal(cfg.endpoint,'https://ik.imagekit.io/example');
@@ -78,3 +78,25 @@ test('upload diagnostics distinguish rejection, transport and privacy failure wi
  await assert.rejects(()=>uploadImageKit(cfg,id,png,'image/png'),e=>e.code==='IK_PRIVATE_CONFIRM');
  }finally{globalThis.fetch=old;}
 });
+
+ test('configuration errors identify the failing binding without exposing key values',()=>{
+  const endpoint='https://ik.imagekit.io/dkwqndemi';
+  const secret='private_fake+/==';
+  const cases=[
+   [{IMAGEKIT_URL_ENDPOINT:endpoint},'IK_KEY_MISSING'],
+   [{IMAGEKIT_PRIVATE_KEY:'public_example',IMAGEKIT_URL_ENDPOINT:endpoint},'IK_KEY_PUBLIC'],
+   [{IMAGEKIT_PRIVATE_KEY:'private_fake:secret',IMAGEKIT_URL_ENDPOINT:endpoint},'IK_KEY_FORMAT'],
+   [{IMAGEKIT_PRIVATE_KEY:'private_fake\nsecret',IMAGEKIT_URL_ENDPOINT:endpoint},'IK_KEY_FORMAT'],
+   [{IMAGEKIT_PRIVATE_KEY:secret},'IK_ENDPOINT_MISSING'],
+   [{IMAGEKIT_PRIVATE_KEY:secret,IMAGEKIT_URL_ENDPOINT:'https://example.com/foo'},'IK_ENDPOINT_FORMAT']
+  ];
+  for(const [env,code] of cases)assert.throws(()=>imageKitConfig(env),e=>e.code===code&&!e.message.includes(secret));
+  assert.deepEqual(imageKitConfig({IMAGEKIT_PRIVATE_KEY:'  '+secret+'\n',IMAGEKIT_URL_ENDPOINT:endpoint+'/'}),{secret,endpoint});
+ });
+ test('deployment config preserves runtime variables and contains the supplied public endpoint',()=>{
+  const config=JSON.parse(read('wrangler.jsonc'));
+  assert.equal(config.keep_vars,true);
+  assert.equal(config.vars.IMAGEKIT_URL_ENDPOINT,'https://ik.imagekit.io/dkwqndemi');
+  assert.ok(!('IMAGEKIT_PRIVATE_KEY' in config.vars));
+  assert.ok(!read('wrangler.jsonc').includes('REPLACE_WITH_D1_DATABASE_ID'));
+ });
