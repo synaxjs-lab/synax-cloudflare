@@ -1,5 +1,5 @@
 import {MusicPlayer} from './MusicStatus';
-import {fiveSecondTime,activitySlot} from '../../shared/music-status';
+import {formatPresenceTime,activitySlot} from '../../shared/music-status';
 import { PersonalStudio } from './PersonalStudio';
 import { normalizePreferences, type Preferences } from '../../shared/personalization';
 import { WorkspaceTools } from './WorkspaceTools';
@@ -426,6 +426,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
   const [mineStatus,setMineStatus]=useState<Status>(emptyStatus);
   const [partnerStatus,setPartnerStatus]=useState<Status>(emptyStatus);
   const [statusNow,setStatusNow]=useState(Date.now());
+  const [showActivity,setShowActivity]=useState(false);
   const [musicOpen,setMusicOpen]=useState(false);
   const [backgroundUrl,setBackgroundUrl]=useState('');
   const [personal,setPersonal]=useState<Preferences>(()=>{try{return normalizePreferences(JSON.parse(localStorage.getItem('synax-personal-'+currentUser.id)||'null'));}catch{return normalizePreferences(null);}});
@@ -435,7 +436,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
 
   const [accent,setAccent]=useState(()=>{try{return localStorage.getItem('synax-accent')||'iris';}catch{return 'iris';}});
   useEffect(()=>{try{localStorage.setItem('synax-accent',accent);}catch{}},[accent]);
-  useEffect(()=>{let id:number;const tick=()=>{setStatusNow(Date.now());id=window.setTimeout(tick,5000-Date.now()%5000+10);};tick();return()=>clearTimeout(id);},[]);
+  useEffect(()=>{let id:number;const start=performance.now();setShowActivity(false);setStatusNow(Date.now());const tick=()=>{const elapsed=Math.max(0,performance.now()-start);setStatusNow(Date.now());setShowActivity(activitySlot(elapsed));id=window.setTimeout(tick,Math.max(1,5000-elapsed%5000));};id=window.setTimeout(tick,5000);return()=>clearTimeout(id);},[otherUser.id,partnerStatus.activity,partnerStatus.song?.trackId,partnerStatus.focus_until]);
 
   const [timerExpiredLocally, setTimerExpiredLocally] = useState(Boolean(timeStatus?.isExpired));
   const [sharedBackground, setSharedBackground] = useState<SharedChatBackground>(() => ({
@@ -1455,14 +1456,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
     [messages]
   );
 
-  const formatLastSeen = (timestamp: number) => {
-    const raw=normalizeUiTimestamp(timestamp);
-    const normalized = fiveSecondTime(raw);
-    if (!normalized) return 'Offline';
-    const d = new Date(normalized);
-    if (Number.isNaN(d.getTime())) return 'Offline';
-    return `Last seen ${d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })}`;
-  };
+  const formatLastSeen = (timestamp: number) => formatPresenceTime(normalizeUiTimestamp(timestamp));
 
   const handleMessagesScroll = useCallback(() => {
     if (searchQuery.trim()) return;
@@ -1545,7 +1539,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                     <span className="synax-typing-dot" />
                   </span>
                 </span>
-              ) : activitySlot(statusNow)&&(partnerStatus.focus_until>statusNow||partnerStatus.activity||partnerStatus.song) ? (
+              ) : showActivity&&(partnerStatus.focus_until>statusNow||partnerStatus.activity||partnerStatus.song) ? (
                 <span className="text-indigo-300">{partnerStatus.focus_until>statusNow?'Focusing':partnerStatus.activity||('♫ '+partnerStatus.song?.title)}</span>
               ) : otherPresence.isOnline ? (
                 <span className="text-emerald-400">Online</span>

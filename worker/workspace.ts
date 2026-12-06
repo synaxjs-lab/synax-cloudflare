@@ -29,7 +29,7 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
  const method=request.method;
  if(path==='/api/workspace/music/search'&&method==='GET'){
   const q=(url.searchParams.get('q')||'').trim();if(q.length<2||q.length>100)return json({error:'Enter 2–100 characters.'},400);
-  try{return json({songs:await musicCatalog(q)});}catch{return json({error:'Music catalog temporarily unavailable. Try again.'},503);}
+  try{return json({songs:await musicCatalog(q)});}catch(e){return json({error:e instanceof Error&&e.name==='CatalogFailure'?e.message:'Music catalog temporarily unavailable. Try again.'},503);}
  }
  const songFromRow=(row:any)=>{try{return storedSong(JSON.parse(row?.song||'null'));}catch{return null;}};
  const statusChanged=(status:any)=>{try{if(ctx&&env.SYNAX_REALTIME_HUB){const hub=env.SYNAX_REALTIME_HUB.get(env.SYNAX_REALTIME_HUB.idFromName('main'));ctx.waitUntil(hub.fetch('https://internal/broadcast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'workspace:status_changed',userId:user,status})}).catch(()=>{}));}}catch{}};
@@ -92,7 +92,7 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
   if(input.songId!==undefined){
    if(input.songId===null)song=null;
    else {if(!Number.isSafeInteger(input.songId)||input.songId<=0)return json({error:'Invalid song.'},400);
-    if(song?.trackId!==input.songId){try{song=(await musicCatalog(String(input.songId),true)).find(s=>s.trackId===input.songId)||null;}catch{return json({error:'Unable to verify song. Please retry.'},503);}if(!song)return json({error:'Song unavailable in this catalog.'},400);}}
+    if(song?.trackId!==input.songId){try{song=(await musicCatalog(String(input.songId),true)).find(s=>s.trackId===input.songId)||null;}catch(e){return json({error:e instanceof Error&&e.name==='CatalogFailure'?e.message:'Unable to verify song. Please retry.'},503);}if(!song)return json({error:'Song unavailable in this catalog.'},400);}}
   }
   const stamp=Date.now();
   const statements=[db.prepare('INSERT INTO synax_workspace_status(user_id,activity,privacy,focus_until,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET activity=excluded.activity,privacy=excluded.privacy,focus_until=excluded.focus_until,updated_at=excluded.updated_at').bind(user,activity,privacy,focus,stamp)];

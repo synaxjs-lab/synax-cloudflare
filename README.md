@@ -27,3 +27,7 @@ See [WORKSPACE-2.2.3.md](WORKSPACE-2.2.3.md) for ImageKit transport changes.
 
 ## Workspace 2.3
 See [WORKSPACE-2.3.md](WORKSPACE-2.3.md) for activity, music, chess responsiveness and admin updates.
+
+## Workspace 2.3.1
+
+See [WORKSPACE-2.3.1.md](WORKSPACE-2.3.1.md) for presence formatting, music search retry, song versions and verification.
