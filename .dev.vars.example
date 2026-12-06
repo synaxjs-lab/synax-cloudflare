@@ -11,3 +11,6 @@ SYNAX_ADMIN_INITIAL_PASSWORD=replace-with-third-password
 # IMAGEKIT_PUBLIC_KEY=
 # IMAGEKIT_PRIVATE_KEY=
 # IMAGEKIT_URL_ENDPOINT=https://ik.imagekit.io/your_id
+
+# Optional local YouTube Data API v3 key; production uses encrypted Worker secret.
+# YOUTUBE_API_KEY=

@@ -31,3 +31,7 @@ See [WORKSPACE-2.3.md](WORKSPACE-2.3.md) for activity, music, chess responsivene
 ## Workspace 2.3.1
 
 See [WORKSPACE-2.3.1.md](WORKSPACE-2.3.1.md) for presence formatting, music search retry, song versions and verification.
+
+## Workspace 2.3.2
+
+New music searches use YouTube Data API v3. See [setup instructions](WORKSPACE-2.3.2.md); add encrypted `YOUTUBE_API_KEY` before testing.

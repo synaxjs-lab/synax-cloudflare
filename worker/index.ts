@@ -4,6 +4,7 @@ import { SynaxRealtimeHub } from './realtime';
 import { handleNativeLogin } from './native-login';
 import { handleWorkspace } from './workspace';
 import { ensureSynaxSchema } from './ensure-schema';
+import { maintainYoutubeMetadata } from './youtube-catalog';
 
 export { SynaxRealtimeHub };
 
@@ -15,6 +16,7 @@ interface Env {
   // Cloudflare TURN credentials must be stored as Worker Secrets.
   CLOUDFLARE_TURN_KEY_ID?: string;
   CLOUDFLARE_TURN_API_TOKEN?: string;
+  YOUTUBE_API_KEY?: string;
   IMAGEKIT_PUBLIC_KEY?: string;
   IMAGEKIT_PRIVATE_KEY?: string;
   IMAGEKIT_URL_ENDPOINT?: string;
@@ -58,6 +60,7 @@ export default {
     return withCloudflareRuntime(env, ctx, async () => {
       await checkSchema(env);
       await runDailyUsageReset(controller.scheduledTime);
+      try { await maintainYoutubeMetadata(env.SYNAX_DB,env.YOUTUBE_API_KEY); } catch { console.warn('SYNAX music metadata cleanup failed'); }
     });
   },
 
