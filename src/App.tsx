@@ -319,7 +319,7 @@ export default function App() {
     socketService.connect(loginRes.token);
     setMessages([]);
 
-    SoundEffects.playSent();
+    SoundEffects.playAtmosphereChime();
     setViewState('chat');
   };
 

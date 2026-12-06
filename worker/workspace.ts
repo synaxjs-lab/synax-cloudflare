@@ -1,6 +1,7 @@
 import { normalizeActivity,isRecord } from '../shared/personalization.ts';
 import {clockOptions,makeClock,clockLeft,clockAfterMove,type ChessClock} from '../shared/chess-clock.ts';
-import { visibleLastSeen,validLastSeen } from '../shared/status-policy.ts';
+import { storedSong } from '../shared/music-status.ts';
+import { musicCatalog } from './music-catalog.ts';
 import { Chess } from 'chess.js';
 import { validSessionToken, isSessionValid, safeMediaPath } from './security.ts';
 import { timeFor } from './native-login.ts';
@@ -26,6 +27,13 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
  const expired=timeFor(profile,settings,usage,now).isExpired;
  if(expired && (settings.restrictionsOnExpire?.lockSession||settings.restrictionsOnExpire?.disableMessaging!==false))return json({error:'Session time expired.'},403);
  const method=request.method;
+ if(path==='/api/workspace/music/search'&&method==='GET'){
+  const q=(url.searchParams.get('q')||'').trim();if(q.length<2||q.length>100)return json({error:'Enter 2–100 characters.'},400);
+  try{return json({songs:await musicCatalog(q)});}catch{return json({error:'Music catalog temporarily unavailable. Try again.'},503);}
+ }
+ const songFromRow=(row:any)=>{try{return storedSong(JSON.parse(row?.song||'null'));}catch{return null;}};
+ const statusChanged=(status:any)=>{try{if(ctx&&env.SYNAX_REALTIME_HUB){const hub=env.SYNAX_REALTIME_HUB.get(env.SYNAX_REALTIME_HUB.idFromName('main'));ctx.waitUntil(hub.fetch('https://internal/broadcast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'workspace:status_changed',userId:user,status})}).catch(()=>{}));}}catch{}};
+ 
  if(path==='/api/workspace/background/image'&&method==='GET'){
   const bg=await db.prepare("SELECT * FROM synax_chat_settings WHERE chat_id='private'").first();
   if(bg?.background_type!=='image'||!safeMediaPath(bg.background_value))return json({error:'No shared image.'},404);
@@ -55,9 +63,9 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
   return json(bgResult({background_type:'image',background_value:value,background_updated_at:now,updated_by:user}));
  }
  if(path==='/api/workspace/status'&&method==='GET'){
-  const result=await db.prepare('SELECT * FROM synax_workspace_status WHERE user_id IN (?,?)').bind(user,other).all();
-  const def={activity:'',privacy:'exact',focus_until:0};
-  const visible=(x:any)=>({...x,privacy:visibleLastSeen(x.privacy)});
+  const result=await db.prepare('SELECT s.*,m.song FROM synax_workspace_status s LEFT JOIN synax_music_status m ON m.user_id=s.user_id WHERE s.user_id IN (?,?)').bind(user,other).all();
+  const def={activity:'',privacy:'rounded',focus_until:0,updated_at:0};
+  const visible=(x:any)=>({activity:x.activity,privacy:'rounded',focus_until:x.focus_until,updated_at:x.updated_at,song:songFromRow(x)});
   const mine=visible(result.results.find((x:any)=>x.user_id===user)||def), partner=visible(result.results.find((x:any)=>x.user_id===other)||def);
   const bg=await db.prepare("SELECT * FROM synax_chat_settings WHERE chat_id='private'").first();
   return json({mine,partner,background:bgResult(bg),serverTime:now});
@@ -75,13 +83,23 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
  }
  if(path==='/api/workspace/status'&&method==='POST'){
   const old=await db.prepare('SELECT * FROM synax_workspace_status WHERE user_id=?').bind(user).first();
-  const activity=normalizeActivity(input.activity??old?.activity??''), privacy=input.privacy??visibleLastSeen(old?.privacy);
-  if(activity===null||!validLastSeen(privacy))return json({error:'Invalid status.'},400);
+  const activity=normalizeActivity(input.activity??old?.activity??''), privacy='rounded';
+  if(activity===null)return json({error:'Invalid status.'},400);
   const duration=input.focusMinutes;
   if(duration!==undefined&&(!Number.isInteger(duration)||duration<0||duration>180))return json({error:'Focus duration must be 1–180 minutes, or zero to stop.'},400);
   const focus=duration===undefined?Number(old?.focus_until||0):duration===0?0:now+duration*60000;
-  await db.prepare('INSERT INTO synax_workspace_status(user_id,activity,privacy,focus_until,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET activity=excluded.activity,privacy=excluded.privacy,focus_until=excluded.focus_until,updated_at=excluded.updated_at').bind(user,activity,privacy,focus,now).run();
-  return json({mine:{activity,privacy,focus_until:focus},serverTime:now});
+  let song=songFromRow(await db.prepare('SELECT song FROM synax_music_status WHERE user_id=?').bind(user).first());
+  if(input.songId!==undefined){
+   if(input.songId===null)song=null;
+   else {if(!Number.isSafeInteger(input.songId)||input.songId<=0)return json({error:'Invalid song.'},400);
+    if(song?.trackId!==input.songId){try{song=(await musicCatalog(String(input.songId),true)).find(s=>s.trackId===input.songId)||null;}catch{return json({error:'Unable to verify song. Please retry.'},503);}if(!song)return json({error:'Song unavailable in this catalog.'},400);}}
+  }
+  const stamp=Date.now();
+  const statements=[db.prepare('INSERT INTO synax_workspace_status(user_id,activity,privacy,focus_until,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET activity=excluded.activity,privacy=excluded.privacy,focus_until=excluded.focus_until,updated_at=excluded.updated_at').bind(user,activity,privacy,focus,stamp)];
+  if(input.songId!==undefined)statements.push(song?db.prepare('INSERT INTO synax_music_status(user_id,song) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET song=excluded.song').bind(user,JSON.stringify(song)):db.prepare('DELETE FROM synax_music_status WHERE user_id=?').bind(user));
+  await db.batch(statements);
+  const mine={activity,privacy,focus_until:focus,updated_at:stamp,song};statusChanged(mine);
+  return json({mine,serverTime:stamp});
  }
  if(path==='/api/workspace/games'){
   if(settings.featuresEnabled?.messages===false)return json({error:'Chat features are disabled.'},403);

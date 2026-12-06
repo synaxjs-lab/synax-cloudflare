@@ -863,6 +863,10 @@ export const ApiService = {
   // ==========================================
   // Admin Service Methods
   // ==========================================
+  async adminGetOverview(): Promise<{users:Record<string,UserProfile>;settings:AppSettings}> {
+    const res=await apiFetch('/api/admin/overview',{headers:{Authorization:`Bearer ${ApiService.getAdminToken()}`},cache:'no-store'});
+    const data=await readApiJson(res);if(!res.ok||!data?.users||!data?.settings)throw new Error(apiErrorFromResponse(data,res.status));return data;
+  },
   async adminGetUsers(): Promise<UserProfile[]> {
     const token = ApiService.getAdminToken();
     const res = await apiFetch('/api/admin/overview', {
@@ -888,7 +892,7 @@ export const ApiService = {
     const res = await apiFetch('/api/admin/logs', {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(apiErrorFromResponse(await readApiJson(res),res.status));
     const data = await res.json();
     return data.logs || [];
   },
@@ -943,19 +947,6 @@ export const ApiService = {
       throw new Error(
         resData.error || resData.message || 'Failed to update user'
       );
-    }
-
-    // If locked status changed
-    if (data.isLocked !== undefined) {
-      const lockResponse = await apiFetch(`/api/admin/user/${userId}/lock`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ isLocked: data.isLocked, lockReason: data.lockReason }),
-      });
-      if (!lockResponse.ok) throw new Error((await lockResponse.json().catch(()=>({}))).error || "Failed to update account lock.");
     }
 
     return resData;

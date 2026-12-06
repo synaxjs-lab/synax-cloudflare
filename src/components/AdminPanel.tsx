@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Shield,
@@ -79,30 +79,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const mutationPending=useRef(false);
+  const beginMutation=()=>{if(mutationPending.current)return false;mutationPending.current=true;setErrorMsg(null);setSaveSuccess(null);return true;};
   const fetchAllData = async () => {
     try {
       setIsLoading(true);
-      // Keep the result order aligned with the five requests below. The old
-      // code destructured six values from five promises, shifting audit,
-      // message and session data into the wrong state variables.
+      // Fetch the shared overview once, rather than twice concurrently.
       setErrorMsg(null);
       const results = await Promise.allSettled([
-        ApiService.adminGetUsers(),
-        ApiService.adminGetSettings(),
+        ApiService.adminGetOverview(),
         ApiService.adminGetAuditLogs(),
         ApiService.adminGetMessages(),
         ApiService.adminGetSessions(),
       ] as const);
-      const [usersResult, settingsResult, auditResult, messagesResult, sessionsResult] = results;
-      if (usersResult.status === 'fulfilled') {
-        setUsers(usersResult.value);
-        setTimeStatus((usersResult.value[0] as any)?.timeStatus || null);
+      const [overviewResult, auditResult, messagesResult, sessionsResult] = results;
+      if (overviewResult.status === 'fulfilled') {
+        const u=overviewResult.value.users;setUsers([u.person_1,u.person_2]);setSettings(overviewResult.value.settings);setTimeStatus((u.person_1 as any)?.timeStatus||null);
       }
-      if (settingsResult.status === 'fulfilled') setSettings(settingsResult.value);
       if (auditResult.status === 'fulfilled') setAuditLogs(auditResult.value);
       if (messagesResult.status === 'fulfilled') setMessages(messagesResult.value);
       if (sessionsResult.status === 'fulfilled') setActiveSessions(sessionsResult.value);
-      const labels = ['People','Settings','Audit','Messages','Sessions'];
+      const labels = ['Overview','Audit','Messages','Sessions'];
       const failed = results.flatMap((r,i) => r.status === 'rejected' ? [labels[i]] : []);
       if (failed.length) setErrorMsg(`Some sections could not load: ${failed.join(', ')}. Use Sync to retry.`);
 
@@ -126,17 +123,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
   // Update Settings
   const handleSaveSettings = async () => {
     if (!settings) return;
+    if(!beginMutation())return;
     try {
       const updated = await ApiService.adminUpdateSettings(settings);
       setSettings(updated);
       triggerSuccess('Settings updated and broadcasted successfully!');
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save settings');
-    }
+    } finally {mutationPending.current=false;}
   };
 
   // User details save
   const handleSaveUser = async (user: UserProfile, newPassword?: string) => {
+    if(!beginMutation())return;
     try {
       await ApiService.adminUpdateUser(user.id, {
         name: user.name,
@@ -149,32 +148,34 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
         password: newPassword && newPassword.trim() ? newPassword : undefined,
       });
       triggerSuccess(`Updated identity for ${user.name}`);
-      fetchAllData();
+      await fetchAllData();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update user');
-    }
+    } finally {mutationPending.current=false;}
   };
 
   // Grant Extra Time to both users
   const handleGrantTime = async (minutes: number) => {
+    if(!beginMutation())return;
     try {
       await ApiService.adminGrantExtraTime(minutes);
       await fetchAllData();
       triggerSuccess(`Granted +${minutes} minutes to both users.`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to grant time');
-    }
+    } finally {mutationPending.current=false;}
   };
 
   // Reset usage for both users without changing their configured limits
   const handleResetUsage = async () => {
+    if(!beginMutation())return;
     try {
       await ApiService.adminResetTimeUsage();
       await fetchAllData();
       triggerSuccess('Usage reset to 0 for both users.');
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to reset usage');
-    }
+    } finally {mutationPending.current=false;}
   };
 
   // Set an exact time limit for one user
@@ -187,6 +188,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
       Math.floor(Number(minutes))
     );
 
+    if(!beginMutation())return;
     try {
       await ApiService.adminSetTimeLimit(
         userId,
@@ -206,7 +208,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
       setErrorMsg(
         err.message || 'Failed to set time limit'
       );
-    }
+    } finally {mutationPending.current=false;}
   };
 
   // Add or remove time from one user
@@ -214,6 +216,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
     userId: 'person_1' | 'person_2',
     minutes: number
   ) => {
+    if(!beginMutation())return;
     try {
       if (minutes >= 0) {
         await ApiService.adminAddTime(
@@ -243,13 +246,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
       setErrorMsg(
         err.message || 'Failed to adjust time'
       );
-    }
+    } finally {mutationPending.current=false;}
   };
 
   // Reset usage for one user only
   const handleResetUserUsage = async (
     userId: 'person_1' | 'person_2'
   ) => {
+    if(!beginMutation())return;
     try {
       await ApiService.adminResetUserUsage(userId);
       await fetchAllData();
@@ -266,7 +270,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
       setErrorMsg(
         err.message || 'Failed to reset user usage'
       );
-    }
+    } finally {mutationPending.current=false;}
   };
 
   // Clear Messages
@@ -274,13 +278,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
     if (!window.confirm('Are you sure you want to completely erase the chat history for both users? This cannot be undone.')) {
       return;
     }
+    if(!beginMutation())return;
     try {
       await ApiService.adminClearMessages();
       setMessages([]);
       triggerSuccess('Chat history cleared cleanly.');
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to clear chat');
-    }
+    } finally {mutationPending.current=false;}
   };
 
   // Export Database Snapshot
@@ -308,6 +313,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
     e.preventDefault();
     if (!adminCurrentPassword || !adminNewPassword) return;
     if (adminNewPassword.trim().length < 12 || new TextEncoder().encode(adminNewPassword).length > 72) { setErrorMsg('Use at least 12 characters and at most 72 UTF-8 bytes.'); return; }
+    if(!beginMutation())return;
     try {
       await ApiService.adminUpdatePassword(adminCurrentPassword, adminNewPassword);
       setAdminCurrentPassword('');
@@ -315,7 +321,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
       triggerSuccess('Admin master password successfully updated!');
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update admin password');
-    }
+    } finally {mutationPending.current=false;}
   };
 
   const person1 = users.find((u) => u.id === 'person_1');

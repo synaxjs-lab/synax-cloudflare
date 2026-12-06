@@ -1441,7 +1441,7 @@ function broadcast(payload: any, _filterFn?: any) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload, redactCredentials),
     });
-    const promise = stub.fetch(request);
+    const promise = stub.fetch(request).catch(error=>{console.warn('Realtime notification failed:',error instanceof Error?error.name:'Error');});
     runtime().cloudflareExecutionContext?.waitUntil?.(promise);
   } catch (err) {
     console.error('Realtime broadcast failed:', err);
@@ -2705,12 +2705,14 @@ export function createCloudflareHttpServer() {
   // Admin: Update Identities & Passwords
   app.put('/api/admin/users', requireAdminAuth, async (req: Request, res: Response) => {
     const { person_1, person_2 } = req.body || {};
-    for (const input of [person_1,person_2]) {
+    for (const [id,input] of [['person_1',person_1],['person_2',person_2]] as const) {
       if (input !== undefined && (!input || typeof input !== 'object' || Array.isArray(input))) { res.status(400).json({error:'Invalid identity settings.'}); return; }
+      if (input && ((input.isLocked!==undefined&&typeof input.isLocked!=='boolean')||['name','username','nickname','bio'].some(key=>input[key]!==undefined&&(typeof input[key]!=='string'||input[key].length>(key==='bio'?500:80)))||(input.pfpUrl!==undefined&&input.pfpUrl!==''&&input.pfpUrl!==runtime().db.users[id].pfpUrl&&!safeMediaPath(input.pfpUrl)))) { res.status(400).json({error:'Invalid identity or profile settings.'}); return; }
       if (input?.password !== undefined && !validPassword(input.password)) { res.status(400).json({error:'New passwords must contain at least 12 characters and at most 72 UTF-8 bytes.'}); return; }
       if (input?.allowedMinutes !== undefined && (!Number.isFinite(Number(input.allowedMinutes)) || Number(input.allowedMinutes)<0 || Number(input.allowedMinutes)>10080)) { res.status(400).json({error:'Invalid time allowance.'}); return; }
     }
 
+    const newlyLocked:string[]=[];
     if (person_1) {
       const u1 = runtime().db.users.person_1;
       if (person_1.name) u1.name = person_1.name;
@@ -2720,6 +2722,8 @@ export function createCloudflareHttpServer() {
       }
       if (person_1.logo) u1.logo = person_1.logo;
       if (person_1.allowedMinutes !== undefined) u1.allowedMinutes = Number(person_1.allowedMinutes);
+      for(const key of ['nickname','bio','pfpUrl'] as const)if(person_1[key]!==undefined)u1[key]=person_1[key];
+      if(person_1.isLocked!==undefined){if(person_1.isLocked&&!u1.isLocked)newlyLocked.push('person_1');u1.isLocked=person_1.isLocked;if(!u1.isLocked)u1.lockReason=undefined;}
     }
 
     if (person_2) {
@@ -2731,13 +2735,15 @@ export function createCloudflareHttpServer() {
       }
       if (person_2.logo) u2.logo = person_2.logo;
       if (person_2.allowedMinutes !== undefined) u2.allowedMinutes = Number(person_2.allowedMinutes);
+      for(const key of ['nickname','bio','pfpUrl'] as const)if(person_2[key]!==undefined)u2[key]=person_2[key];
+      if(person_2.isLocked!==undefined){if(person_2.isLocked&&!u2.isLocked)newlyLocked.push('person_2');u2.isLocked=person_2.isLocked;if(!u2.isLocked)u2.lockReason=undefined;}
     }
 
     addLog('Admin', 'Updated Person Identities / Credentials', 'Names, logos or limits modified');
     await flushPersistence();
 
-    if (person_1?.password) await revokeAccountSessions('person_1');
-    if (person_2?.password) await revokeAccountSessions('person_2');
+    if (person_1?.password || newlyLocked.includes('person_1')) await revokeAccountSessions('person_1');
+    if (person_2?.password || newlyLocked.includes('person_2')) await revokeAccountSessions('person_2');
     broadcast({
       type: 'identities:updated',
       person_1: {
@@ -2752,6 +2758,7 @@ export function createCloudflareHttpServer() {
       }
     });
 
+    for(const id of ['person_1','person_2'] as const){if((id==='person_1'?person_1:person_2)===undefined)continue;const u=runtime().db.users[id];broadcast({type:'profile:updated',userId:id,profile:{id,name:u.name,nickname:u.nickname,bio:u.bio,pfpUrl:u.pfpUrl}});broadcast({type:'user:lock_state',userId:id,isLocked:u.isLocked,lockReason:u.lockReason});}
     res.json({ success: true, users: runtime().db.users });
   });
 

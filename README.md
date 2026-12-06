@@ -24,3 +24,6 @@ Read [WORKSPACE-2.2.md](WORKSPACE-2.2.md) for setup, privacy, file limits and de
 See [WORKSPACE-2.2.2.md](WORKSPACE-2.2.2.md).
 
 See [WORKSPACE-2.2.3.md](WORKSPACE-2.2.3.md) for ImageKit transport changes.
+
+## Workspace 2.3
+See [WORKSPACE-2.3.md](WORKSPACE-2.3.md) for activity, music, chess responsiveness and admin updates.

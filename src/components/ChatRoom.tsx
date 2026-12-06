@@ -1,3 +1,5 @@
+import {MusicPlayer} from './MusicStatus';
+import {fiveSecondTime,activitySlot} from '../../shared/music-status';
 import { PersonalStudio } from './PersonalStudio';
 import { normalizePreferences, type Preferences } from '../../shared/personalization';
 import { WorkspaceTools } from './WorkspaceTools';
@@ -424,6 +426,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
   const [mineStatus,setMineStatus]=useState<Status>(emptyStatus);
   const [partnerStatus,setPartnerStatus]=useState<Status>(emptyStatus);
   const [statusNow,setStatusNow]=useState(Date.now());
+  const [musicOpen,setMusicOpen]=useState(false);
   const [backgroundUrl,setBackgroundUrl]=useState('');
   const [personal,setPersonal]=useState<Preferences>(()=>{try{return normalizePreferences(JSON.parse(localStorage.getItem('synax-personal-'+currentUser.id)||'null'));}catch{return normalizePreferences(null);}});
   const personalRef=useRef(personal);
@@ -432,7 +435,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
 
   const [accent,setAccent]=useState(()=>{try{return localStorage.getItem('synax-accent')||'iris';}catch{return 'iris';}});
   useEffect(()=>{try{localStorage.setItem('synax-accent',accent);}catch{}},[accent]);
-  useEffect(()=>{const id=window.setInterval(()=>setStatusNow(Date.now()),15000);return()=>clearInterval(id);},[]);
+  useEffect(()=>{let id:number;const tick=()=>{setStatusNow(Date.now());id=window.setTimeout(tick,5000-Date.now()%5000+10);};tick();return()=>clearTimeout(id);},[]);
 
   const [timerExpiredLocally, setTimerExpiredLocally] = useState(Boolean(timeStatus?.isExpired));
   const [sharedBackground, setSharedBackground] = useState<SharedChatBackground>(() => ({
@@ -511,8 +514,9 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
   const isCustomBackground = sharedBackground.backgroundType === 'image' && !!backgroundUrl;
   useEffect(()=>{
     let active=true;let timer:number;const ctrl=new AbortController();
-    const sync=async()=>{if(!active)return;if(!document.hidden){try{const r=await workspace('status',undefined,ctrl.signal,12000);if(active){setMineStatus(r.mine);setPartnerStatus(r.partner);setSharedBackground(old=>Number(r.background.updatedAt)>=Number(old.updatedAt)?r.background:old);}}catch{}}if(active)timer=window.setTimeout(sync,30000);};
-    void sync();return()=>{active=false;ctrl.abort();clearTimeout(timer);};
+    const sync=async()=>{if(!active)return;if(!document.hidden){try{const r=await workspace('status',undefined,ctrl.signal,12000);if(active){setMineStatus(old=>Number(r.mine.updated_at||0)>=Number(old.updated_at||0)?r.mine:old);setPartnerStatus(old=>Number(r.partner.updated_at||0)>=Number(old.updated_at||0)?r.partner:old);setSharedBackground(old=>Number(r.background.updatedAt)>=Number(old.updatedAt)?r.background:old);}}catch{}}if(active)timer=window.setTimeout(sync,30000);};
+    const off=socketService.on('workspace:status_changed',(event:any)=>{if(!event?.status)return;const apply=(old:Status)=>Number(event.status.updated_at||0)>=Number(old.updated_at||0)?event.status:old;if(event.userId===currentUser.id)setMineStatus(apply);else if(event.userId===otherUser.id)setPartnerStatus(apply);});
+    void sync();return()=>{active=false;ctrl.abort();clearTimeout(timer);off();};
   },[currentUser.id]);
   useEffect(()=>{
     setBackgroundUrl('');if(sharedBackground.backgroundType!=='image')return;
@@ -1453,11 +1457,11 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
 
   const formatLastSeen = (timestamp: number) => {
     const raw=normalizeUiTimestamp(timestamp);
-    const normalized = partnerStatus.privacy==='rounded'?Math.floor(raw/300000)*300000:raw;
+    const normalized = fiveSecondTime(raw);
     if (!normalized) return 'Offline';
     const d = new Date(normalized);
     if (Number.isNaN(d.getTime())) return 'Offline';
-    return `Last seen ${d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`;
+    return `Last seen ${d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })}`;
   };
 
   const handleMessagesScroll = useCallback(() => {
@@ -1494,7 +1498,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="flex min-w-0 items-center gap-3 px-3 py-2.5 sm:px-4 md:px-5 md:py-3">
-          <div className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full overflow-hidden border-2 border-indigo-500/50 shrink-0">
+          <button type="button" disabled={!partnerStatus.song} aria-label={partnerStatus.song?'Listen to '+partnerStatus.song.title:'Partner profile picture'} onClick={()=>setMusicOpen(true)} className={'sx-profile-music relative w-10 h-10 sm:w-11 sm:h-11 rounded-full shrink-0 '+(partnerStatus.song?'has-song':'')}><span className="sx-profile-inner relative block w-full h-full rounded-full overflow-hidden border-2 border-indigo-500/50">
             <img
               src={otherUser.pfpUrl || '/synax-logo.png'}
               alt={otherUser.name}
@@ -1506,25 +1510,24 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                 if (fallback) fallback.style.display = 'flex';
               }}
             />
-            <div
+            <span
               className="absolute inset-0 hidden items-center justify-center bg-slate-900 text-indigo-200 font-semibold text-sm"
               aria-hidden="true"
             >
               {(otherUser.nickname || otherUser.name || '?').charAt(0).toUpperCase()}
-            </div>
+            </span>
             <span
               className={`absolute bottom-0 right-0 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border-2 border-slate-950 ${
                 otherPresence.isOnline ? 'bg-emerald-500' : 'bg-slate-500'
               }`}
             />
-          </div>
+          </span></button>
 
           <div className="min-w-0 flex-1 leading-tight">
             <div className="flex min-w-0 items-center gap-1.5">
               <h2 className="min-w-0 truncate text-[15px] sm:text-base font-bold text-white font-cinzel">
                 {otherUser.nickname || otherUser.name}
               </h2>
-              <span className="sx-account-pill">{otherUser.id === 'person_1' ? '01' : '02'}</span>
               <LogoMark
                 logo={otherUser.logo}
                 size="sm"
@@ -1542,12 +1545,13 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                     <span className="synax-typing-dot" />
                   </span>
                 </span>
+              ) : activitySlot(statusNow)&&(partnerStatus.focus_until>statusNow||partnerStatus.activity||partnerStatus.song) ? (
+                <span className="text-indigo-300">{partnerStatus.focus_until>statusNow?'Focusing':partnerStatus.activity||('♫ '+partnerStatus.song?.title)}</span>
               ) : otherPresence.isOnline ? (
                 <span className="text-emerald-400">Online</span>
               ) : (
                 <span className="text-slate-400">{formatLastSeen(otherPresence.lastSeen)}</span>
               )}
-              {partnerStatus.focus_until>statusNow?' · Focusing':partnerStatus.activity?' · '+partnerStatus.activity:''}
             </p>
           </div>
 
@@ -1655,7 +1659,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
             </div>
 
             <div className="mt-3 space-y-2">
-              {([['status','Activity & last seen','Set your activity and time precision']] as const).map(([key,title,desc])=><button key={key} type="button" onClick={()=>{setIsSettingsOpen(false);setToolSection(key);}} className="w-full min-h-12 rounded-xl border border-slate-800 bg-slate-900/90 px-3 flex items-center gap-3 text-left hover:bg-slate-800"><span className="text-indigo-300">◉</span><span><span className="block text-sm font-semibold text-white">{title}</span><span className="block text-[11px] text-slate-500">{desc}</span></span></button>)}
+              {([['status','Activity status','Set your activity and profile song']] as const).map(([key,title,desc])=><button key={key} type="button" onClick={()=>{setIsSettingsOpen(false);setToolSection(key);}} className="w-full min-h-12 rounded-xl border border-slate-800 bg-slate-900/90 px-3 flex items-center gap-3 text-left hover:bg-slate-800"><span className="text-indigo-300">◉</span><span><span className="block text-sm font-semibold text-white">{title}</span><span className="block text-[11px] text-slate-500">{desc}</span></span></button>)}
               <button type="button" className="sx-setting-destination" onClick={()=>{setIsSettingsOpen(false);openDestination('games');}}><Gamepad2 size={21}/><span><strong>Games corner</strong><small>Play together in a dedicated game room</small></span><span aria-hidden="true">›</span></button>
               <button type="button" className="sx-setting-destination" onClick={()=>{setIsSettingsOpen(false);openDestination('focus');}}><Clock size={21}/><span><strong>Focus sessions {mineStatus.focus_until>statusNow?'· Active':''}</strong><small>25, 50 or custom minutes</small></span><span aria-hidden="true">›</span></button>
               <div className="sx-accent-options"><span>Chat accent</span>{['iris','mint','amber','rose'].map(x=><button key={x} className={accent===x?'active':''} data-tone={x} aria-label={x} onClick={()=>setAccent(x)} />)}</div>
@@ -1746,6 +1750,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
         </div>
       )}
 
+      {musicOpen && partnerStatus.song && <MusicPlayer song={partnerStatus.song} onClose={()=>setMusicOpen(false)}/>}
       {toolSection && <WorkspaceTools key={toolSection} section={toolSection} onClose={()=>toolSection==='status'?setToolSection(null):openDestination(null)} chatOpen={gameChat} onToggleChat={()=>setGameChat(x=>!x)} user={currentUser.id} mine={mineStatus} partner={partnerStatus} onStatus={setMineStatus}/>}
       {isBackgroundPickerOpen && (
         <ChatBackgroundPicker

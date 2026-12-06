@@ -1,3 +1,4 @@
+import type {SongStatus} from '../../shared/music-status';
 import { ApiService } from './api';
 export async function workspace(path:string, body?:unknown, signal?:AbortSignal, timeoutMs=15000) {
  const token=ApiService.getToken();if(!token)throw new Error('Sign in again.');
@@ -14,5 +15,5 @@ export async function workspace(path:string, body?:unknown, signal?:AbortSignal,
   return data;
  } finally {window.clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
-export type Status={activity:string;privacy:'exact'|'rounded';focus_until:number};
-export const emptyStatus:Status={activity:'',privacy:'exact',focus_until:0};
+export type Status={activity:string;privacy:'exact'|'rounded';focus_until:number;updated_at?:number;song?:SongStatus|null};
+export const emptyStatus:Status={activity:'',privacy:'rounded',focus_until:0,updated_at:0,song:null};

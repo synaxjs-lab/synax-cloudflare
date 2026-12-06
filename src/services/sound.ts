@@ -11,7 +11,7 @@ function getAudioContext(): AudioContext | null {
     }
   }
   if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume();
+    void audioCtx.resume().catch(()=>{});
   }
   return audioCtx;
 }
@@ -23,19 +23,14 @@ export const SoundEffects = {
     if (!ctx) return;
     try {
       const now = ctx.currentTime;
-      const freqs = [440, 554.37, 659.25, 880]; // A major chord
-      freqs.forEach((f, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(f, now + idx * 0.15);
-        gain.gain.setValueAtTime(0, now + idx * 0.15);
-        gain.gain.linearRampToValueAtTime(0.06, now + idx * 0.15 + 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.15 + 1.8);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.15);
-        osc.stop(now + idx * 0.15 + 1.9);
+      // A short original, low-volume two-note entrance cue.
+      [523.25,783.99].forEach((f,i)=>{
+        const at=now+i*.085,osc=ctx.createOscillator(),gain=ctx.createGain();
+        osc.type='sine';osc.frequency.setValueAtTime(f,at);
+        gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.035,at+.016);
+        gain.gain.exponentialRampToValueAtTime(.0001,at+.24);
+        osc.connect(gain);gain.connect(ctx.destination);osc.start(at);osc.stop(at+.25);
+        osc.onended=()=>{osc.disconnect();gain.disconnect();};
       });
     } catch {
       // ignore audio errors
