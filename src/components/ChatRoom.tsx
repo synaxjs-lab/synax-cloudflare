@@ -1539,8 +1539,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                     <span className="synax-typing-dot" />
                   </span>
                 </span>
-              ) : showActivity&&(partnerStatus.focus_until>statusNow||partnerStatus.activity||partnerStatus.song) ? (
-                <span className="text-indigo-300">{partnerStatus.focus_until>statusNow?'Focusing':partnerStatus.activity||('♫ '+partnerStatus.song?.title)}</span>
+             ) : showActivity&&(partnerStatus.focus_until>statusNow||partnerStatus.activity) ? (
+  <span className="text-indigo-300">{partnerStatus.focus_until>statusNow?'Focusing':partnerStatus.activity}</span>
               ) : otherPresence.isOnline ? (
                 <span className="text-emerald-400">Online</span>
               ) : (
