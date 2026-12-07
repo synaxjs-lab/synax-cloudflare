@@ -5,7 +5,7 @@ import { youtubeCatalog } from './youtube-catalog.ts';
 import { Chess } from 'chess.js';
 import { validSessionToken, isSessionValid, safeMediaPath } from './security.ts';
 import { timeFor } from './native-login.ts';
-import { kinds, newGame, playGame, opponent, type Game, type Kind, type Player } from './workspace-games.ts';
+import { kinds, newGame, playGame, opponent, gameForPlayer, type Game, type Kind, type Player } from './workspace-games.ts';
 const json=(data:any,status=200)=>Response.json(data,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const presets=['stars','nebula','aurora','twilight','midnight','crimson'];
 const bgResult=(r:any)=>({backgroundType:r?.background_type==='image'?'image':'preset',backgroundValue:r?.background_value||'stars',updatedAt:Number(r?.background_updated_at||0),updatedBy:r?.updated_by||null});
@@ -65,7 +65,7 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
  if(path==='/api/workspace/status'&&method==='GET'){
   const result=await db.prepare('SELECT s.*,m.song FROM synax_workspace_status s LEFT JOIN synax_music_status m ON m.user_id=s.user_id WHERE s.user_id IN (?,?)').bind(user,other).all();
   const def={activity:'',privacy:'rounded',focus_until:0,updated_at:0};
-  const visible=(x:any)=>({activity:x.activity,privacy:'rounded',focus_until:x.focus_until,updated_at:x.updated_at,song:songFromRow(x)});
+  const visible=(x:any)=>({activity:x.activity,privacy:'rounded',focus_until:0,updated_at:x.updated_at,song:songFromRow(x)});
   const mine=visible(result.results.find((x:any)=>x.user_id===user)||def), partner=visible(result.results.find((x:any)=>x.user_id===other)||def);
   const bg=await db.prepare("SELECT * FROM synax_chat_settings WHERE chat_id='private'").first();
   return json({mine,partner,background:bgResult(bg),serverTime:now});
@@ -85,9 +85,8 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
   const old=await db.prepare('SELECT * FROM synax_workspace_status WHERE user_id=?').bind(user).first();
   const activity=normalizeActivity(input.activity??old?.activity??''), privacy='rounded';
   if(activity===null)return json({error:'Invalid status.'},400);
-  const duration=input.focusMinutes;
-  if(duration!==undefined&&(!Number.isInteger(duration)||duration<0||duration>180))return json({error:'Focus duration must be 1–180 minutes, or zero to stop.'},400);
-  const focus=duration===undefined?Number(old?.focus_until||0):duration===0?0:now+duration*60000;
+  if(input.focusMinutes!==undefined&&input.focusMinutes!==0)return json({error:'Focus sessions are no longer available.'},400);
+  const focus=0;
   let song=songFromRow(await db.prepare('SELECT song FROM synax_music_status WHERE user_id=?').bind(user).first());
   if(input.songId!==undefined){
    if(input.songId===null)song=null;
@@ -104,7 +103,7 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
  }
  if(path==='/api/workspace/games'){
   if(settings.featuresEnabled?.messages===false)return json({error:'Chat features are disabled.'},403);
-  if(method==='GET'){const rs=await db.prepare('SELECT kind,version,state FROM synax_workspace_games').all();return json({serverTime:now,games:rs.results.map((r:any)=>({kind:r.kind,version:r.version,game:JSON.parse(r.state)}))});}
+  if(method==='GET'){const rs=await db.prepare('SELECT kind,version,state FROM synax_workspace_games').all();return json({serverTime:now,games:rs.results.filter((r:any)=>kinds.includes(r.kind)).map((r:any)=>({kind:r.kind,version:r.version,game:gameForPlayer(JSON.parse(r.state),user)}))});}
   const kind:Kind=input.kind;if(!kinds.includes(kind))return json({error:'Unknown game.'},400);
   const r=await db.prepare('SELECT version,state FROM synax_workspace_games WHERE kind=?').bind(kind).first();
   const version=Number(r?.version||0);if(input.version!==version)return json({error:'Game changed. Refreshing.'},409);
@@ -133,7 +132,7 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
     const hub=env.SYNAX_REALTIME_HUB.get(env.SYNAX_REALTIME_HUB.idFromName('main'));
     ctx.waitUntil(hub.fetch('https://internal/broadcast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'workspace:game_changed',kind,version:version+1})}).catch(()=>{}));
   }
-  return json({kind,version:version+1,game:next,serverTime:now});
+  return json({kind,version:version+1,game:gameForPlayer(next,user),serverTime:now});
  }
  return json({error:'Not found.'},404);
  }catch(error){console.error('SYNAX workspace request failed',error instanceof Error?error.name:'Error');return json({error:'Workspace service temporarily unavailable.'},503);}

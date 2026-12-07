@@ -32,7 +32,7 @@ import {
   Upload,
   Check,
   MoreHorizontal,
-  Gamepad2, Clock,
+  Gamepad2,
 } from 'lucide-react';
 import { ApiService } from '../services/api';
 import { socketService } from '../services/socket';
@@ -418,14 +418,14 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
   const [isBackgroundUploading, setIsBackgroundUploading] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const directTransferRef=useRef<DirectTransferHandle>(null);
-  const pageFromHash=()=>window.location.hash==='#games'?'games':window.location.hash==='#focus'?'focus':null;
+  const pageFromHash=()=>window.location.hash==='#games'?'games':null;
   const [gameChat,setGameChat]=useState(false);
-  const [toolSection,setToolSection]=useState<'status'|'focus'|'games'|null>(pageFromHash);
-  const openDestination=(page:'games'|'focus'|null)=>{const hash=page?'#'+page:'';if(window.location.hash!==hash)window.history.pushState(null,'',window.location.pathname+window.location.search+hash);setGameChat(false);setToolSection(page);};
+  const [toolSection,setToolSection]=useState<'status'|'games'|null>(pageFromHash);
+  const openDestination=(page:'games'|null)=>{const hash=page?'#'+page:'';if(window.location.hash!==hash)window.history.pushState(null,'',window.location.pathname+window.location.search+hash);setGameChat(false);setToolSection(page);};
   useEffect(()=>{const sync=()=>{setGameChat(false);setToolSection(pageFromHash());};window.addEventListener('popstate',sync);window.addEventListener('hashchange',sync);return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync);};},[]);
   const [mineStatus,setMineStatus]=useState<Status>(emptyStatus);
   const [partnerStatus,setPartnerStatus]=useState<Status>(emptyStatus);
-  const [statusNow,setStatusNow]=useState(Date.now());
+  
   const [showActivity,setShowActivity]=useState(false);
   const [musicOpen,setMusicOpen]=useState(false);
   const [backgroundUrl,setBackgroundUrl]=useState('');
@@ -436,7 +436,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
 
   const [accent,setAccent]=useState(()=>{try{return localStorage.getItem('synax-accent')||'iris';}catch{return 'iris';}});
   useEffect(()=>{try{localStorage.setItem('synax-accent',accent);}catch{}},[accent]);
-  useEffect(()=>{let id:number;const start=performance.now();setShowActivity(false);setStatusNow(Date.now());const tick=()=>{const elapsed=Math.max(0,performance.now()-start);setStatusNow(Date.now());setShowActivity(activitySlot(elapsed));id=window.setTimeout(tick,Math.max(1,5000-elapsed%5000));};id=window.setTimeout(tick,5000);return()=>clearTimeout(id);},[otherUser.id,partnerStatus.activity,partnerStatus.song?.trackId,partnerStatus.focus_until]);
+  useEffect(()=>{let id:number;const start=performance.now();setShowActivity(false);const tick=()=>{const elapsed=Math.max(0,performance.now()-start);setShowActivity(activitySlot(elapsed));id=window.setTimeout(tick,Math.max(1,5000-elapsed%5000));};id=window.setTimeout(tick,5000);return()=>clearTimeout(id);},[otherUser.id,partnerStatus.activity]);
 
   const [timerExpiredLocally, setTimerExpiredLocally] = useState(Boolean(timeStatus?.isExpired));
   const [sharedBackground, setSharedBackground] = useState<SharedChatBackground>(() => ({
@@ -1539,8 +1539,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                     <span className="synax-typing-dot" />
                   </span>
                 </span>
-             ) : showActivity&&(partnerStatus.focus_until>statusNow||partnerStatus.activity) ? (
-  <span className="text-indigo-300">{partnerStatus.focus_until>statusNow?'Focusing':partnerStatus.activity}</span>
+              ) : showActivity&&partnerStatus.activity ? (
+                <span className="text-indigo-300">{partnerStatus.activity}</span>
               ) : otherPresence.isOnline ? (
                 <span className="text-emerald-400">Online</span>
               ) : (
@@ -1655,7 +1655,6 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
             <div className="mt-3 space-y-2">
               {([['status','Activity status','Set your activity and profile song']] as const).map(([key,title,desc])=><button key={key} type="button" onClick={()=>{setIsSettingsOpen(false);setToolSection(key);}} className="w-full min-h-12 rounded-xl border border-slate-800 bg-slate-900/90 px-3 flex items-center gap-3 text-left hover:bg-slate-800"><span className="text-indigo-300">◉</span><span><span className="block text-sm font-semibold text-white">{title}</span><span className="block text-[11px] text-slate-500">{desc}</span></span></button>)}
               <button type="button" className="sx-setting-destination" onClick={()=>{setIsSettingsOpen(false);openDestination('games');}}><Gamepad2 size={21}/><span><strong>Games corner</strong><small>Play together in a dedicated game room</small></span><span aria-hidden="true">›</span></button>
-              <button type="button" className="sx-setting-destination" onClick={()=>{setIsSettingsOpen(false);openDestination('focus');}}><Clock size={21}/><span><strong>Focus sessions {mineStatus.focus_until>statusNow?'· Active':''}</strong><small>25, 50 or custom minutes</small></span><span aria-hidden="true">›</span></button>
               <div className="sx-accent-options"><span>Chat accent</span>{['iris','mint','amber','rose'].map(x=><button key={x} className={accent===x?'active':''} data-tone={x} aria-label={x} onClick={()=>setAccent(x)} />)}</div>
               <button
                 type="button"

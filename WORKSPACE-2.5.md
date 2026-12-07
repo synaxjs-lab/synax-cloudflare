@@ -1,0 +1,7 @@
+# Workspace 2.5 — Vibe Match and Dots & Boxes
+
+Based on the supplied full Workspace 2.4 archive. The existing `friendmatch` game is now named Vibe Match, with 36 new playful, age-appropriate questions about sweet messages, compliments, crushes, gestures and shared tastes. Each new match draws ten different prompts from the new bank. The existing server-controlled answer locking, private choices until both answer, and matching-answer percentage remain unchanged. This percentage describes agreement on these prompts, not anyone's feelings or compatibility. The original 36 prompts retain their numeric IDs so saved and in-progress matches keep their original meaning; finish or end an existing match and start a rematch for the new questions.
+
+Gomoku is no longer offered or accessible through the game API. Its saved records are retained. Dots & Boxes replaces it: a 4×4 dot grid, 24 edges, 9 squares, two players, one additional turn for claiming one or more squares, and most squares wins. The server validates turn and edge, updates ownership, and computes the winner. The existing authenticated invitation, optimistic version checks, and realtime refresh mechanism are reused. The board uses large keyboard-accessible and touch-friendly line buttons. No external assets or service are required.
+
+Other chat, chess, Ludo, status, ImageKit, music, admin and deployment settings are unchanged from the 2.4 archive. No schema migration is needed. Production build and real-device tests have not been performed.

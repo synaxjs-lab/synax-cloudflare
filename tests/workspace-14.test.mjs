@@ -25,9 +25,9 @@ test('server clocks charge only running side, stop after end, and never go negat
  c=clockAfterMove(c,0,31000);assert.equal(c.remaining[0],570000);assert.equal(c.startedAt,31000);
  c=clockAfterMove(c,1,700000,true);assert.equal(c.remaining[1],0);assert.equal(c.startedAt,null);assert.equal(clockLeft(c,0,900000,0),570000);
 });
-test('games and focus enter through settings only and existing chat is reused',()=>{
+test('games enter through settings only and focus is removed and existing chat is reused',()=>{
  const s=readFileSync(new URL('../src/components/ChatRoom.tsx',import.meta.url),'utf8');
- assert.ok(!s.includes('className="sx-destinations"'));assert.ok(s.includes("openDestination('games')"));assert.ok(s.includes("openDestination('focus')"));assert.ok(s.includes('data-game-chat'));assert.ok(s.includes('onToggleChat'));assert.equal((s.match(/<MessageComposer/g)||[]).length,1);
+ assert.ok(!s.includes('className="sx-destinations"'));assert.ok(s.includes("openDestination('games')"));assert.ok(!s.includes("openDestination('focus')"));assert.ok(s.includes('data-game-chat'));assert.ok(s.includes('onToggleChat'));assert.equal((s.match(/<MessageComposer/g)||[]).length,1);
 });
 test('bundled SVG chess pieces exist for both colors',()=>{
  for(const c of ['w','b'])for(const k of ['k','q','r','b','n','p'])assert.match(readFileSync(new URL('../public/chess/'+c+k+'.svg',import.meta.url),'utf8'),/viewBox="[^"]+"/);

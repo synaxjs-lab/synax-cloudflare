@@ -35,3 +35,10 @@ See [WORKSPACE-2.3.1.md](WORKSPACE-2.3.1.md) for presence formatting, music sear
 ## Workspace 2.3.2
 
 New music searches use YouTube Data API v3. See [setup instructions](WORKSPACE-2.3.2.md); add encrypted `YOUTUBE_API_KEY` before testing.
+
+
+## Workspace 2.4
+See [WORKSPACE-2.4.md](WORKSPACE-2.4.md) for the new games and removed features.
+
+## Workspace 2.5
+See [WORKSPACE-2.5.md](WORKSPACE-2.5.md) for Vibe Match and Dots & Boxes.

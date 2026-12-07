@@ -1,12 +1,14 @@
+import {DOTS_BOARD_SIZE,drawEdge,dotsScore} from '../shared/dots-boxes.ts';
+import {newQuiz,answerQuiz,quizView,gomokuWin,GOMOKU_SIZE,type QuizState} from '../shared/friend-games.ts';
 import {ludoCanMove,ludoFinish,ludoTrackIndex,safe} from '../shared/ludo-layout.ts';
 import {initialXiangqi,legalXiangqi,hasXiangqiMove} from '../shared/xiangqi.ts';
 export type Player = 'person_1'|'person_2';
-export type Kind = 'chess'|'ludo'|'ttt'|'connect4'|'xiangqi';
-export const kinds: Kind[] = ['chess','ludo','ttt','connect4','xiangqi'];
+export type Kind = 'chess'|'ludo'|'ttt'|'connect4'|'xiangqi'|'friendmatch'|'gomoku'|'dots';
+export const kinds: Kind[] = ['chess','ludo','ttt','connect4','friendmatch','dots'];
 export const opponent = (p: Player): Player => p === 'person_1' ? 'person_2' : 'person_1';
-export type Game = {kind:Kind; phase:'invite'|'playing'|'ended'; host:Player; turn:Player; winner:Player|'draw'|null; board:number[]; tokens:number[][]; die:number; ludoVersion?:number; lastDie?:number; sixes?:number; moves:string[]; fen:string; drawOffer?:Player|null; lastMove?:{from:string;to:string}};
+export type Game = {kind:Kind; phase:'invite'|'playing'|'ended'; host:Player; turn:Player; winner:Player|'draw'|null; board:number[]; tokens:number[][]; die:number; ludoVersion?:number; lastDie?:number; sixes?:number; moves:string[]; fen:string; drawOffer?:Player|null; lastMove?:{from:string;to:string};quiz?:QuizState};
 export function newGame(kind:Kind, host:Player):Game {
- return {kind,phase:'invite',host,turn:host,winner:null,board:kind==='xiangqi'?initialXiangqi():Array(kind==='connect4'?42:9).fill(0),tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],die:0,...(kind==='ludo'?{ludoVersion:2,lastDie:0,sixes:0}:{}),moves:[],fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'};
+ return {kind,phase:'invite',host,turn:host,winner:null,board:kind==='xiangqi'?initialXiangqi():Array(kind==='connect4'?42:kind==='gomoku'?GOMOKU_SIZE**2:kind==='dots'?DOTS_BOARD_SIZE:9).fill(0),...(kind==='friendmatch'?{quiz:newQuiz()}:{} ),tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],die:0,...(kind==='ludo'?{ludoVersion:2,lastDie:0,sixes:0}:{}),moves:[],fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'};
 }
 export function ludoChoices(g:Game):number[] {
  const side=g.turn===g.host?0:1;
@@ -21,6 +23,11 @@ export function playGame(g:Game, player:Player, action:any, roll=()=>Math.floor(
  if(g.kind==='chess'&&g.phase==='playing'){
   if(action.type==='offerDraw'&&!g.drawOffer){n.drawOffer=player;return n;}
   if((action.type==='acceptDraw'||action.type==='declineDraw')&&g.drawOffer===opponent(player)){n.drawOffer=null;if(action.type==='acceptDraw'){n.phase='ended';n.winner='draw';}return n;}
+ }
+ if(g.kind==='friendmatch'&&g.phase==='playing'&&n.quiz){
+  answerQuiz(n.quiz,player===g.host?0:1,action);
+  if(n.quiz.complete){n.phase='ended';n.winner=null;}
+  return n;
  }
  if(g.phase!=='playing'||g.turn!==player) return fail() as never;
  const side=player===g.host?0:1;
@@ -58,6 +65,22 @@ export function playGame(g:Game, player:Player, action:any, roll=()=>Math.floor(
   if(!hasXiangqiMove(n.board,-s)){n.phase='ended';n.winner=player;}else if(n.moves.length>=600){n.phase='ended';n.winner='draw';}else n.turn=opponent(player);
   return n;
  }
+ if(g.kind==='dots'){
+  if(action.type!=='move')return fail() as never;
+  const result=drawEdge(g.board,action.index,side+1);n.board=result.board;
+  if(result.finished){n.phase='ended';const a=dotsScore(n.board,1),b=dotsScore(n.board,2);n.winner=a===b?'draw':a>b?g.host:opponent(g.host);}
+  else if(!result.claimed)n.turn=opponent(player);
+  return n;
+ }
+ if(g.kind==='gomoku'){
+  const i=action.index;
+  if(action.type!=='move'||!Number.isInteger(i)||i<0||i>=GOMOKU_SIZE**2||n.board[i])return fail() as never;
+  n.board[i]=side+1;
+  if(gomokuWin(n.board,i)){n.phase='ended';n.winner=player;}
+  else if(n.board.every(Boolean)){n.phase='ended';n.winner='draw';}
+  else n.turn=opponent(player);
+  return n;
+ }
  if(action.type!=='move'||!Number.isInteger(action.index))return fail() as never;
  const w=g.kind==='ttt'?3:7,h=g.kind==='ttt'?3:6,k=g.kind==='ttt'?3:4;
  let index=action.index;
@@ -78,3 +101,6 @@ export function playGame(g:Game, player:Player, action:any, roll=()=>Math.floor(
  if(n.board.every(Boolean)){n.phase='ended';n.winner='draw';}else n.turn=opponent(player);
  return n;
 }
+
+// Never send unsubmitted rounds or the other player's hidden choice to a client.
+export function gameForPlayer(g:Game,player:Player){if(g.kind!=='friendmatch'||!g.quiz)return g;const {quiz,...rest}=g;return {...rest,quiz:quizView(quiz,player===g.host?0:1)};}
