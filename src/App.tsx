@@ -12,7 +12,7 @@ import { CallModal, ActiveCallState } from './components/CallModal';
 import { UserProfile, AppSettings, TimeStatus, ChatMessage } from './types';
 import { ApiService } from './services/api';
 import { socketService } from './services/socket';
-import { ServerClock } from './services/clock';
+import { ServerClock, estimateRemaining } from './services/clock';
 import { SoundEffects } from './services/sound';
 import { requestCallMedia } from './services/webrtc';
 import { Loader2 } from 'lucide-react';
@@ -145,32 +145,19 @@ export default function App() {
         );
         const limitChanged = Number(incoming.allowedSeconds) !== Number(previous.allowedSeconds);
 
-        // Never resurrect used time during the same day. Only a higher revision,
-        // an explicit allowance change, or the scheduled midnight date change can
-        // increase the remaining allowance.
-        if (sameDay && !limitChanged && !incoming.isExpired && (incomingIsStale ||
-            (incomingVersion === previousVersion && incoming.remainingSeconds > previous.remainingSeconds))) {
-          // Keep an older allowance revision from restoring used time, but carry
-          // the previous allowance forward to the current server timestamp. Without
-          // subtracting elapsed time here, periodic stale ticks can push expiry out.
-          const previousTimestamp = Number(previous.serverTimestamp || 0);
-          const elapsedSeconds = previousTimestamp > 0
-            ? Math.max(0, (ServerClock.now() - previousTimestamp) / 1000)
-            : 0;
-          const preservedRemaining = Math.max(0, Number(previous.remainingSeconds || 0) - elapsedSeconds);
-          return {
-            ...incoming,
-            remainingSeconds: preservedRemaining,
-            isExpired: Boolean(previous.isExpired || preservedRemaining <= 0),
-            usageVersion: previousVersion,
-          };
+        // Ignore outdated snapshots instead of re-anchoring and deducting
+        // elapsed time from the already authoritative remaining allowance.
+        if (sameDay && !limitChanged && (incomingIsStale ||
+            (incomingVersion === previousVersion &&
+             Number(incoming.serverTimestamp || 0) < Number(previous.serverTimestamp || 0)))) {
+          return previous;
         }
         return incoming;
       });
     };
 
     const unsubTime = socketService.on('time:tick', (data) => {
-      if (!data.timeStatus) return;
+      if (!data.timeStatus || !currentUser?.id || viewState !== 'chat') return;
 
       // A device should only render its own authoritative countdown.
       if (data.userId && currentUser?.id && data.userId !== currentUser.id) return;
@@ -354,9 +341,6 @@ export default function App() {
     const snapshotServerTime = Number(timeStatus.serverTimestamp || 0);
     if (snapshotServerTime > 0) ServerClock.sync(snapshotServerTime);
     const snapshotRemaining = Math.max(0, Number(timeStatus.remainingSeconds || 0));
-    const deadline = snapshotServerTime > 0
-      ? snapshotServerTime + snapshotRemaining * 1000
-      : ServerClock.now() + snapshotRemaining * 1000;
 
     let disposed = false;
     let checking = false;
@@ -364,7 +348,7 @@ export default function App() {
     const token = ApiService.getToken();
     const checkExpiry = async () => {
       if (disposed || checking || expiryLogoutRef.current === userId || Date.now() < nextCheckAt) return;
-      if (!(timeStatus.isExpired || snapshotRemaining <= 0 || deadline <= ServerClock.now())) return;
+      if (!(timeStatus.isExpired || snapshotRemaining <= 0 || estimateRemaining(timeStatus) <= 0)) return;
       // Local clock estimates can become stale during reconnects. The composer
       // and server still enforce the policy; only destroy the session after
       // the authoritative time endpoint confirms the expiry.
@@ -400,6 +384,7 @@ export default function App() {
     timeStatus?.isExpired,
     timeStatus?.remainingSeconds,
     timeStatus?.serverTimestamp,
+    timeStatus?.timerActiveUntil,
     handleLogout,
   ]);
 

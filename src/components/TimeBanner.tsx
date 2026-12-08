@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { TimeStatus } from '../types';
-import { ServerClock } from '../services/clock';
+import { ServerClock, estimateRemaining } from '../services/clock';
 import { Clock, AlertTriangle, Lock, Hourglass } from 'lucide-react';
 
 interface TimeBannerProps {
@@ -18,8 +18,7 @@ export const TimeBanner: React.FC<TimeBannerProps> = ({ timeStatus }) => {
     ServerClock.sync(timeStatus.serverTimestamp);
 
     const update = () => {
-      const elapsed = Math.max(0, Math.floor((ServerClock.now() - timeStatus.serverTimestamp) / 1000));
-      const next = Math.max(0, Number(timeStatus.remainingSeconds ?? 0) - elapsed);
+      const next = estimateRemaining(timeStatus);
       setSecondsLeft(next);
 
       if (next === 600) setActiveWarning('10 minutes remaining in your private session');

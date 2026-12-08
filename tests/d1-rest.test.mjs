@@ -139,3 +139,48 @@ test('D1 adapter supports fresh state, messages, sessions, call signaling and us
 
   raw.close();
 });
+
+test('reconnect does not bill offline time; logout and stale heartbeats cannot double count', async () => {
+  const {raw,d1}=await createTestDb();
+  const beat=async (at,active,token)=> (await (await request(d1,'/rest/v1/rpc/synax_checkpoint_usage','POST',{
+    p_user_id:'person_1',p_active:active,p_now_ms:at,p_today:'2026-11-18',p_grace_ms:15000,p_session_token:token
+  })).json())[0];
+  await beat(100000,true);
+  await beat(104000,true);
+  let r=await beat(704000,true);
+  assert.equal(r.daily_used_seconds,19);
+  assert.equal(r.active_started_at,704000);
+  r=await beat(714000,false);
+  assert.equal(r.daily_used_seconds,29);
+  r=await beat(714000,false);
+  assert.equal(r.daily_used_seconds,29);
+  r=await beat(710000,true);
+  assert.equal(r.active,false);
+  assert.equal(r.daily_used_seconds,29);
+  await beat(800000,true);
+  await Promise.all([beat(810000,false),beat(810000,false)]);
+  r=await beat(900000,true);
+  assert.equal(r.daily_used_seconds,39);
+  r=await beat(904000,true,'revoked-token');
+  assert.equal(r.last_heartbeat,900000);
+  assert.equal(r.active_started_at,900000);
+  raw.close();
+});
+
+test('30-minute allowance consumes only active sessions, not gaps between logins', async () => {
+  const {raw,d1}=await createTestDb();
+  const beat=async (at,active)=> (await (await request(d1,'/rest/v1/rpc/synax_checkpoint_usage','POST',{
+    p_user_id:'person_2',p_active:active,p_now_ms:at,p_today:'2026-11-18',p_grace_ms:15000
+  })).json())[0];
+  let now=100000;
+  for(let session=0;session<3;session++){
+    await beat(now,true);
+    for(let i=1;i<=15;i++) await beat(now+i*4000,true);
+    const r=await beat(now+60000,false);
+    assert.equal(r.daily_used_seconds,(session+1)*60);
+    now+=600000;
+  }
+  const r=await beat(now,true);
+  assert.equal(1800-r.daily_used_seconds,1620);
+  raw.close();
+});

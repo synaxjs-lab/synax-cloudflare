@@ -37,7 +37,7 @@ import {
 import { ApiService } from '../services/api';
 import { socketService } from '../services/socket';
 import { SoundEffects } from '../services/sound';
-import { ServerClock } from '../services/clock';
+import { ServerClock, estimateRemaining } from '../services/clock';
 
 
 
@@ -85,8 +85,7 @@ const LiveTimePill = React.memo(({ timeStatus }: { timeStatus: TimeStatus | null
   useEffect(() => {
     if (!timeStatus || timeStatus.isExpired) return;
     const tick = () => {
-      const elapsed = Math.max(0, Math.floor((ServerClock.now() - Number(timeStatus.serverTimestamp || ServerClock.now())) / 1000));
-      const next = Math.max(0, Number(timeStatus.remainingSeconds || 0) - elapsed);
+      const next = estimateRemaining(timeStatus);
       setSecondsLeft((previous) => previous === next ? previous : next);
       setExpired(next <= 0);
     };
@@ -450,10 +449,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
     if (!timeStatus) return false;
     if (timeStatus.isExpired) return true;
     if (!timeStatus.hasLimit) return false;
-    const now = ServerClock.now();
-    const serverTimestamp = Number(timeStatus.serverTimestamp || now);
-    const elapsedSeconds = Math.max(0, Math.floor((now - serverTimestamp) / 1000));
-    const remaining = Math.max(0, Number(timeStatus.remainingSeconds || 0) - elapsedSeconds);
+    const remaining = estimateRemaining(timeStatus);
     return remaining <= 0;
   }, [timeStatus]);
 
@@ -640,6 +636,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
     document.addEventListener('visibilitychange', syncChatActivity);
 
     const markInactiveForLifecycle = () => {
+      if (usageHeartbeat !== null) { window.clearInterval(usageHeartbeat); usageHeartbeat = null; }
+      if (!chatActiveRef.current) return;
       chatActiveRef.current = false;
       // Tell the realtime hub immediately. This is what makes the partner
       // switch from Online/blue-read to Offline without a refresh.
@@ -658,9 +656,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
       // Closing the browser/tab is different from simply switching away.
       // Explicitly closing the socket makes the DO observe the disconnect
       // quickly instead of waiting for a network timeout.
-      chatActiveRef.current = false;
+      markInactiveForLifecycle();
       socketService.closeForPageExit();
-      void ApiService.setChatPresence(false);
     };
 
     window.addEventListener('pagehide', markInactiveForLifecycle);

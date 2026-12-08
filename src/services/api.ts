@@ -588,6 +588,7 @@ export const ApiService = {
 
   async setChatPresence(active: boolean): Promise<void> {
     const token = ApiService.getToken();
+    if (!token) return;
     try {
       await apiFetch('/api/presence/chat', {
         method: 'POST',

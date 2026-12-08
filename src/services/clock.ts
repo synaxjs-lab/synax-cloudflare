@@ -24,3 +24,12 @@ export const ServerClock = {
     return offsetMs;
   },
 };
+
+/** Project the server allowance only while its active lease is valid. */
+export function estimateRemaining(status: { remainingSeconds: number; serverTimestamp: number; timerActiveUntil?: number | null }, now = ServerClock.now()): number {
+  const remaining = Math.max(0, Number(status.remainingSeconds) || 0);
+  const start = Number(status.serverTimestamp) || now;
+  if (status.timerActiveUntil === null) return remaining;
+  const end = typeof status.timerActiveUntil === 'number' ? Math.min(now, status.timerActiveUntil) : now;
+  return Math.max(0, remaining - Math.max(0, Math.floor((end - start) / 1000)));
+}

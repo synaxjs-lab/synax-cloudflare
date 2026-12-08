@@ -42,3 +42,7 @@ See [WORKSPACE-2.4.md](WORKSPACE-2.4.md) for the new games and removed features.
 
 ## Workspace 2.5
 See [WORKSPACE-2.5.md](WORKSPACE-2.5.md) for Vibe Match and Dots & Boxes.
+
+
+## 2.5.1 usage timer repair
+See [WORKSPACE-2.5.1.md](WORKSPACE-2.5.1.md) for changes and verification.

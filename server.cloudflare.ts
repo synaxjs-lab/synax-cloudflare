@@ -792,6 +792,7 @@ async function checkpointUsageAtomically(
   userId: 'person_1' | 'person_2',
   active: boolean,
   now = Date.now(),
+  token?: string,
 ): Promise<UserUsageRow | null> {
   if (runtime().usageCheckpointRpcAvailable === false) return null;
 
@@ -804,6 +805,7 @@ async function checkpointUsageAtomically(
         p_active: active,
         p_today: getIndiaDateKey(now),
         p_grace_ms: 15000,
+        p_session_token: token,
       }),
     });
     const payload = await res.json();
@@ -928,6 +930,7 @@ function computeTimeStatusFromUsage(userId: 'person_1' | 'person_2', usage: User
     isExpired: hasLimit && remainingSeconds <= 0,
     customMessage: runtime().db.settings.timeOverMessage,
     serverTimestamp: now,
+    timerActiveUntil: usage.active && usage.active_started_at ? Number(usage.last_heartbeat || usage.active_started_at) + 15000 : null,
     dailyUsageDate: usage.daily_usage_date || null,
     usageUpdatedAt: usage.updated_at || null,
     usageVersion: Number(usage.usage_version || 0),
@@ -940,39 +943,14 @@ async function getPersistentTimeRemaining(userId: 'person_1' | 'person_2') {
   return computeTimeStatusFromUsage(userId, usage);
 }
 
-async function setPersistentChatPresence(userId: 'person_1' | 'person_2', active: boolean) {
-  const now = Date.now();
+async function setPersistentChatPresence(userId: 'person_1' | 'person_2', active: boolean, token?: string, now = Date.now()) {
 
   // Atomically checkpoint the usage row in Supabase. This prevents one
   // Cloudflare isolate/reconnect from overwriting a newer timer state.
-  const atomic = await checkpointUsageAtomically(userId, active, now);
-  if (atomic) return computeTimeStatusFromUsage(userId, atomic, now);
+  const atomic = await checkpointUsageAtomically(userId, active, now, token);
+  if (atomic) return computeTimeStatusFromUsage(userId, atomic, Date.now());
 
-  // The V39 timer is authoritative in Supabase. Never fall back to the old
-  // in-memory usage model because a stale Worker isolate can resurrect time.
-  if (runtime().usageCheckpointRpcAvailable === false) {
-    throw new Error('SYNAX authoritative timer SQL is not installed. Apply the D1 schema migrations.');
-  }
-  const usage = await loadUsageRow(userId);
-  const wasActive = Boolean(usage.active);
-
-  if (active) {
-    if (!usage.active || !usage.active_started_at) usage.active_started_at = now;
-    usage.active = true;
-    usage.last_heartbeat = now;
-  } else {
-    const elapsed = activeElapsedSeconds(usage, now);
-    if (wasActive && elapsed > 0 && usage.active_started_at) {
-      usage.daily_used_seconds = Number(usage.daily_used_seconds || 0) + elapsed;
-    }
-    usage.active = false;
-    usage.active_started_at = null;
-    usage.last_heartbeat = now;
-    if (wasActive) usage.last_seen = now;
-  }
-
-  await saveUsageRow(usage);
-  return computeTimeStatusFromUsage(userId, usage, now);
+  throw new Error('SYNAX authoritative timer SQL is unavailable.');
 }
 
 async function getPersistentPresenceState(userId: 'person_1' | 'person_2') {
@@ -1959,12 +1937,14 @@ export function createCloudflareHttpServer() {
       res.json({ success: true });
       return;
     }
-    session.endedAt = Date.now();
+    const endedAt = Date.now();
+    session.endedAt = endedAt;
     session.active = false;
-    if (session.userId === 'person_1' || session.userId === 'person_2') {
-      try { await setPersistentChatPresence(session.userId, false); } catch (err) { console.error('Failed to stop persistent chat timer:', err); }
-    }
+    // Revoke first so an in-flight heartbeat cannot resurrect the old session.
     await deleteSessionFromSupabase(token, session.userId);
+    if (session.userId === 'person_1' || session.userId === 'person_2') {
+      try { await setPersistentChatPresence(session.userId, false, undefined, endedAt); } catch (err) { console.error('Failed to stop persistent chat timer:', err); }
+    }
     res.append('Set-Cookie','synax_media=; Path=/api/media/; HttpOnly; Secure; SameSite=Strict; Max-Age=0');
     delete runtime().db.sessions[token];
     // Sessions are persisted directly in D1; do not rewrite shared settings on logout.
@@ -2600,7 +2580,7 @@ export function createCloudflareHttpServer() {
     const userId = (req as any).userId as 'person_1' | 'person_2';
     const active = req.body?.active !== false;
     try {
-      const timeStatus = await setPersistentChatPresence(userId, active);
+      const timeStatus = await setPersistentChatPresence(userId, active, (req as any).session.token);
       const lastSeen = Date.now();
       // Persistent usage/timer heartbeat is separate from realtime presence.
       // Do not broadcast a partial presence object here because it can overwrite

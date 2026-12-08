@@ -43,6 +43,7 @@ export interface TimeStatus {
   warnings: number[]; // e.g. [600, 300, 60] seconds
   customMessage: string;
   serverTimestamp: number;
+  timerActiveUntil?: number | null;
   dailyUsageDate?: string | null;
   usageUpdatedAt?: string | null;
   usageVersion?: number;

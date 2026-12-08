@@ -215,37 +215,38 @@ async function patchRows(db: D1DatabaseLike, table: TableName, params: URLSearch
 
 async function checkpointUsage(db: D1DatabaseLike, args: any): Promise<Record<string, any>> {
   const userId = args.p_user_id === 'person_2' ? 'person_2' : 'person_1';
-  const now = Number(args.p_now_ms || Date.now());
-  const grace = Math.max(0, Number(args.p_grace_ms || 15000));
+  const now = Number(args.p_now_ms ?? Date.now());
+  const grace = Math.max(0, Number(args.p_grace_ms ?? 15000));
   const today = String(args.p_today || new Date(now).toISOString().slice(0, 10));
-  const existing = await db.prepare('SELECT * FROM synax_user_usage WHERE user_id = ? LIMIT 1').bind(userId).first<Record<string, any>>();
-  const row: Record<string, any> = existing || {
-    user_id: userId, continuous_used_seconds: 0, daily_used_seconds: 0,
-    daily_usage_date: today, active: 0, active_started_at: null,
-    last_heartbeat: 0, last_seen: 0, updated_at: null, usage_version: 0,
-  };
-  const wasActive = Boolean(row.active);
-  if (Boolean(args.p_active)) {
-    if (!wasActive || !row.active_started_at) row.active_started_at = now;
-    row.active = 1;
-    row.last_heartbeat = now;
-  } else {
-    if (wasActive && row.active_started_at) {
-      const heartbeat = Number(row.last_heartbeat || row.active_started_at);
-      const effectiveEnd = Math.min(now, heartbeat + grace);
-      const elapsed = Math.max(0, Math.floor((effectiveEnd - Number(row.active_started_at)) / 1000));
-      row.continuous_used_seconds = Number(row.continuous_used_seconds || 0) + elapsed;
-      row.daily_used_seconds = Number(row.daily_used_seconds || 0) + elapsed;
-    }
-    row.active = 0;
-    row.active_started_at = null;
-    row.last_heartbeat = now;
-    if (wasActive) row.last_seen = now;
-  }
-  row.daily_usage_date = row.daily_usage_date || today;
-  row.usage_version = Number(row.usage_version || 0) + 1;
-  row.updated_at = new Date(now).toISOString();
-  await insertRows(db, 'synax_user_usage', [row], new URLSearchParams('on_conflict=user_id'), 'resolution=merge-duplicates');
+  const active = args.p_active ? 1 : 0;
+  const token = typeof args.p_session_token === 'string' ? args.p_session_token : null;
+  if (!Number.isSafeInteger(now) || now <= 0 || !Number.isSafeInteger(grace)) throw new Error('Invalid usage checkpoint');
+  // A stale lease ends at its last heartbeat plus grace, never at the
+  // next login. Finalize only once, in the same SQL statement as restart.
+  const u = 'synax_user_usage';
+  const heartbeat = `COALESCE(NULLIF(${u}.last_heartbeat,0),${u}.active_started_at)`;
+  const stale = `excluded.last_heartbeat > ${heartbeat} + ${grace}`;
+  const finalize = `${u}.active=1 AND ${u}.active_started_at IS NOT NULL AND (excluded.active=0 OR ${stale})`;
+  const elapsed = `CASE WHEN ${finalize} THEN MAX(0,CAST((MIN(excluded.last_heartbeat,${heartbeat}+${grace})-${u}.active_started_at)/1000 AS INTEGER)) ELSE 0 END`;
+  await db.prepare(`INSERT INTO synax_user_usage
+    (user_id,daily_usage_date,active,active_started_at,last_heartbeat,updated_at,usage_version)
+    SELECT ?,?,?,?,?,?,1
+    WHERE (? IS NULL OR EXISTS (SELECT 1 FROM synax_sessions WHERE token=? AND user_id=? AND is_expired=0 AND ended_at IS NULL))
+    ON CONFLICT(user_id) DO UPDATE SET
+      continuous_used_seconds=${u}.continuous_used_seconds+(${elapsed}),
+      daily_used_seconds=${u}.daily_used_seconds+(${elapsed}),
+      daily_usage_date=COALESCE(${u}.daily_usage_date,excluded.daily_usage_date),
+      active_started_at=CASE WHEN excluded.active=0 THEN NULL
+        WHEN ${u}.active=0 OR ${u}.active_started_at IS NULL OR ${stale} THEN excluded.last_heartbeat
+        ELSE ${u}.active_started_at END,
+      last_seen=CASE WHEN ${finalize} THEN MIN(excluded.last_heartbeat,${heartbeat}+${grace}) ELSE ${u}.last_seen END,
+      active=excluded.active,last_heartbeat=excluded.last_heartbeat,
+      updated_at=excluded.updated_at,usage_version=${u}.usage_version+1
+    WHERE excluded.last_heartbeat>${u}.last_heartbeat
+      OR (excluded.last_heartbeat=${u}.last_heartbeat AND excluded.active=0 AND ${u}.active=1)
+  `).bind(userId,today,active,active?now:null,now,new Date(now).toISOString(),token,token,userId).run();
+  const row = await db.prepare('SELECT * FROM synax_user_usage WHERE user_id=?').bind(userId).first<Record<string, any>>();
+  if (!row) throw new Error('Usage checkpoint unavailable');
   return decodeRow('synax_user_usage', row);
 }
 

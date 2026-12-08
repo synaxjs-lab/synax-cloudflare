@@ -41,7 +41,7 @@ export function timeFor(user: any, settings: any, usage: any, now: number) {
   }
   if (!Number.isFinite(used) || used < 0) throw new Error('Invalid usage row');
   const remainingSeconds = Math.max(0,allowedSeconds-used);
-  return {hasLimit,mode:'daily',allowedSeconds,remainingSeconds,isExpired:hasLimit&&remainingSeconds<=0,customMessage:settings.timeOverMessage,serverTimestamp:now,dailyUsageDate:usage.daily_usage_date||null,usageUpdatedAt:usage.updated_at||null,usageVersion:Number(usage.usage_version||0),warnings:(settings.warningMinutes||[10,5,1]).map((m:any)=>Number(m)*60)};
+  return {hasLimit,mode:'daily',allowedSeconds,remainingSeconds,isExpired:hasLimit&&remainingSeconds<=0,customMessage:settings.timeOverMessage,serverTimestamp:now,timerActiveUntil:usage.active&&usage.active_started_at?Number(usage.last_heartbeat||usage.active_started_at)+15000:null,dailyUsageDate:usage.daily_usage_date||null,usageUpdatedAt:usage.updated_at||null,usageVersion:Number(usage.usage_version||0),warnings:(settings.warningMinutes||[10,5,1]).map((m:any)=>Number(m)*60)};
 }
 function publicUser(user:any, id: string) {
   return {id,slot:user.slot,name:user.name,username:user.username,logo:user.logo,pfpUrl:user.pfpUrl,nickname:user.nickname,bio:user.bio,allowedMinutes:user.allowedMinutes};
