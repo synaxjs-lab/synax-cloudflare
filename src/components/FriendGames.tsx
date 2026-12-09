@@ -6,7 +6,7 @@ export function FriendMatchBoard({game,busy,act}:{game:any;busy:boolean;act:(a:a
  const q:View|undefined=game?.quiz;
  const [selected,setSelected]=useState<{id:string;round:number;choice:number}|null>(null);
  const [review,setReview]=useState(false);
- if(!q||game.phase==='invite')return <div className="sx-friend-panel"><div className="sx-friend-mark">♡ ♡</div><h3>Vibe Match</h3><p>Answer ten cute, playful questions about compliments, crushes and little things that make you smile.</p><p>No right or wrong answers. Different choices are just as welcome as matches.</p></div>;
+ if(!q||game.phase==='invite')return <div className="sx-friend-panel"><div className="sx-friend-mark">♡ ♡</div><h3>Vibe Match</h3><p>Answer ten fresh questions about crushes, romantic preferences, playful banter and quirky humor. 1,500 questions in the shared deck. No repeated question IDs until the deck is exhausted.</p><p>No right or wrong answers. Different choices are just as welcome as matches.</p></div>;
  const r=q.rounds[q.round], choice=selected?.id===q.id&&selected.round===q.round?selected.choice:null;
  const last=q.completed>0?q.rounds[q.completed-1]:null;
  return <div className="sx-friend-panel">

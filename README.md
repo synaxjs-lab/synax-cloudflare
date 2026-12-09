@@ -46,3 +46,10 @@ See [WORKSPACE-2.5.md](WORKSPACE-2.5.md) for Vibe Match and Dots & Boxes.
 
 ## 2.5.1 usage timer repair
 See [WORKSPACE-2.5.1.md](WORKSPACE-2.5.1.md) for changes and verification.
+
+
+## Workspace 2.6
+See [release notes](WORKSPACE-2.6.md) for persistent Vibe Match history and rendering improvements.
+
+## Workspace 2.7 — 1,500 Vibe Match questions
+See [WORKSPACE-2.7.md](WORKSPACE-2.7.md) for the expanded server-side question bank, retained history, performance details and verification limits.

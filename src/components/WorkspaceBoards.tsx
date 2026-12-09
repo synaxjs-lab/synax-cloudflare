@@ -45,7 +45,7 @@ export function ChessBoard({game,side,can,busy,act,now=Date.now()}:{game:any;sid
 }
 const ludoColors=['#db3748','#14a66d','#eab82e','#258cce'];
 const ludoStarts=[0,13,26,39];
-function LudoArtwork(){
+const LudoArtwork=React.memo(function LudoArtwork(){
  return <svg className="sx-ludo-art" viewBox="0 0 150 150" aria-hidden="true">
  <rect width="150" height="150" fill="#fffdf5"/>
  {[[0,0,0],[90,0,1],[90,90,2],[0,90,3]].map(([x,y,k])=><g key={k}>
@@ -59,7 +59,7 @@ function LudoArtwork(){
  <g stroke="#374151" strokeWidth=".4"><path d="M60 60L75 75 60 90Z" fill={ludoColors[0]}/><path d="M60 60L90 60 75 75Z" fill={ludoColors[1]}/><path d="M90 60L90 90 75 75Z" fill={ludoColors[2]}/><path d="M60 90L90 90 75 75Z" fill={ludoColors[3]}/></g>
  <circle cx="75" cy="75" r="3.4" fill="white" fillOpacity=".9"/>
  </svg>;
-}
+});
 export function LudoBoard({game,side,can,busy,act}:{game:any;side:number;can:boolean;busy:boolean;act:(body:any)=>void}){
  const finish=ludoFinish(game.ludoVersion),lane=ludoLaneStart(game.ludoVersion);
  const valid=(s:number,v:number)=>s===side&&can&&!busy&&game.phase==='playing'&&ludoCanMove(v,game.die,game.ludoVersion);

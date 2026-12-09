@@ -7,8 +7,8 @@ export type Kind = 'chess'|'ludo'|'ttt'|'connect4'|'xiangqi'|'friendmatch'|'gomo
 export const kinds: Kind[] = ['chess','ludo','ttt','connect4','friendmatch','dots'];
 export const opponent = (p: Player): Player => p === 'person_1' ? 'person_2' : 'person_1';
 export type Game = {kind:Kind; phase:'invite'|'playing'|'ended'; host:Player; turn:Player; winner:Player|'draw'|null; board:number[]; tokens:number[][]; die:number; ludoVersion?:number; lastDie?:number; sixes?:number; moves:string[]; fen:string; drawOffer?:Player|null; lastMove?:{from:string;to:string};quiz?:QuizState};
-export function newGame(kind:Kind, host:Player):Game {
- return {kind,phase:'invite',host,turn:host,winner:null,board:kind==='xiangqi'?initialXiangqi():Array(kind==='connect4'?42:kind==='gomoku'?GOMOKU_SIZE**2:kind==='dots'?DOTS_BOARD_SIZE:9).fill(0),...(kind==='friendmatch'?{quiz:newQuiz()}:{} ),tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],die:0,...(kind==='ludo'?{ludoVersion:2,lastDie:0,sixes:0}:{}),moves:[],fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'};
+export function newGame(kind:Kind, host:Player, previousQuiz?:QuizState):Game {
+ return {kind,phase:'invite',host,turn:host,winner:null,board:kind==='xiangqi'?initialXiangqi():Array(kind==='connect4'?42:kind==='gomoku'?GOMOKU_SIZE**2:kind==='dots'?DOTS_BOARD_SIZE:9).fill(0),...(kind==='friendmatch'?{quiz:newQuiz(previousQuiz)}:{} ),tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],die:0,...(kind==='ludo'?{ludoVersion:2,lastDie:0,sixes:0}:{}),moves:[],fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'};
 }
 export function ludoChoices(g:Game):number[] {
  const side=g.turn===g.host?0:1;

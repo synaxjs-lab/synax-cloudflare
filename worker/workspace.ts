@@ -109,7 +109,7 @@ export async function handleWorkspace(request:Request, env:any, ctx?:ExecutionCo
   const version=Number(r?.version||0);if(input.version!==version)return json({error:'Game changed. Refreshing.'},409);
   const game:(Game & {clock?:ChessClock})|null=r?JSON.parse(r.state):null;let next:Game & {clock?:ChessClock};
   try{
-   if(input.type==='invite'){if(game&&game.phase!=='ended')throw new Error();next=newGame(kind,user);if(kind==='chess'){const minutes=input.minutes??0;if(!clockOptions.includes(minutes))throw new Error();if(minutes)next.clock=makeClock(minutes);}}
+   if(input.type==='invite'){if(game&&game.phase!=='ended')throw new Error();next=newGame(kind,user,game?.quiz);if(kind==='chess'){const minutes=input.minutes??0;if(!clockOptions.includes(minutes))throw new Error();if(minutes)next.clock=makeClock(minutes);}}
    else if(game&&kind==='chess'&&game.phase==='playing'&&game.clock&&clockLeft(game.clock,game.turn===game.host?0:1,now,game.turn===game.host?0:1)<=0&&(input.type==='move'||input.type==='timeout'||input.type==='offerDraw'||input.type==='acceptDraw'||input.type==='declineDraw')){
     next={...game,phase:'ended',winner:opponent(game.turn),clock:clockAfterMove(game.clock,game.turn===game.host?0:1,now,true)};
    }

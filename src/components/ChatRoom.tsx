@@ -45,13 +45,15 @@ import { ServerClock, estimateRemaining } from '../services/clock';
 // the app's existing Asia/Kolkata timestamp display.
 const CHAT_TIME_ZONE = 'Asia/Kolkata';
 
-const getChatDateKey = (timestamp: number) => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+const chatDayFormatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: CHAT_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(new Date(Number(timestamp) || 0));
+  });
+const chatDividerFormatter = new Intl.DateTimeFormat('en-IN', {timeZone: CHAT_TIME_ZONE,weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const getChatDateKey = (timestamp: number) => {
+  const parts = chatDayFormatter.formatToParts(new Date(Number(timestamp) || 0));
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${values.year}-${values.month}-${values.day}`;
 };
@@ -64,13 +66,7 @@ const formatChatDateDivider = (timestamp: number) => {
   const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
   if (messageKey === todayKey) return 'Today';
   if (messageKey === getChatDateKey(yesterday.getTime())) return 'Yesterday';
-  return date.toLocaleDateString('en-IN', {
-    timeZone: CHAT_TIME_ZONE,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  return chatDividerFormatter.format(date);
 };
 
 const LiveTimePill = React.memo(({ timeStatus }: { timeStatus: TimeStatus | null }) => {
@@ -420,7 +416,9 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
   const pageFromHash=()=>window.location.hash==='#games'?'games':null;
   const [gameChat,setGameChat]=useState(false);
   const [toolSection,setToolSection]=useState<'status'|'games'|null>(pageFromHash);
-  const openDestination=(page:'games'|null)=>{const hash=page?'#'+page:'';if(window.location.hash!==hash)window.history.pushState(null,'',window.location.pathname+window.location.search+hash);setGameChat(false);setToolSection(page);};
+  const openDestination=useCallback((page:'games'|null)=>{const hash=page?'#'+page:'';if(window.location.hash!==hash)window.history.pushState(null,'',window.location.pathname+window.location.search+hash);setGameChat(false);setToolSection(page);},[]);
+  const closeTools=useCallback(()=>toolSection==='status'?setToolSection(null):openDestination(null),[toolSection,openDestination]);
+  const toggleGameChat=useCallback(()=>setGameChat(x=>!x),[]);
   useEffect(()=>{const sync=()=>{setGameChat(false);setToolSection(pageFromHash());};window.addEventListener('popstate',sync);window.addEventListener('hashchange',sync);return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync);};},[]);
   const [mineStatus,setMineStatus]=useState<Status>(emptyStatus);
   const [partnerStatus,setPartnerStatus]=useState<Status>(emptyStatus);
@@ -1430,6 +1428,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
     return filteredMessages.slice(start);
   }, [filteredMessages, renderLimit, searchQuery]);
 
+  const displayedDateKeys=useMemo(()=>displayedMessages.map(msg=>getChatDateKey(msg.timestamp)),[displayedMessages]);
+
   // Keep read receipts tied to the actual viewport as messages mount, arrive,
   // or the user scrolls through the conversation.
   useEffect(() => {
@@ -1741,7 +1741,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
       )}
 
       {musicOpen && partnerStatus.song && <MusicPlayer song={partnerStatus.song} onClose={()=>setMusicOpen(false)}/>}
-      {toolSection && <WorkspaceTools key={toolSection} section={toolSection} onClose={()=>toolSection==='status'?setToolSection(null):openDestination(null)} chatOpen={gameChat} onToggleChat={()=>setGameChat(x=>!x)} user={currentUser.id} mine={mineStatus} partner={partnerStatus} onStatus={setMineStatus}/>}
+      {toolSection && <WorkspaceTools key={toolSection} section={toolSection} onClose={closeTools} chatOpen={gameChat} onToggleChat={toggleGameChat} user={currentUser.id} mine={mineStatus} partner={partnerStatus} onStatus={setMineStatus}/>}
       {isBackgroundPickerOpen && (
         <ChatBackgroundPicker
           current={sharedBackground}
@@ -1845,7 +1845,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
             const previousMessage = index > 0 ? displayedMessages[index - 1] : null;
             const showDateDivider =
               !previousMessage ||
-              getChatDateKey(previousMessage.timestamp) !== getChatDateKey(msg.timestamp);
+              displayedDateKeys[index-1] !== displayedDateKeys[index];
 
             return (
               <React.Fragment key={msg.id}>

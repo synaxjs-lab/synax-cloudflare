@@ -1,4 +1,5 @@
 // Shared, dependency-free rules. The Worker owns the canonical state.
+import {EXTRA_VIBE_QUESTIONS} from './vibe-extra.ts';
 export const ROUND_COUNT=10;
 export const GOMOKU_SIZE=15;
 export const QUESTIONS: {prompt:string;options:string[]}[] = [
@@ -655,11 +656,626 @@ QUESTIONS.push(...[
     ]
   }
 ]);
-export type QuizState={id:string;questions:number[];round:number;answers:(number|null)[][];complete:boolean};
-export function newQuiz():QuizState {
- const pool=QUESTIONS.slice(VIBE_QUESTION_START).map((_,i)=>i+VIBE_QUESTION_START);
- for(let i=pool.length-1;i>0;i--){const j=Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
- return {id:crypto.randomUUID(),questions:pool.slice(0,ROUND_COUNT),round:0,answers:Array.from({length:ROUND_COUNT},()=>[null,null]),complete:false};
+// Append-only IDs preserve all previously saved answers.
+QUESTIONS.push(...[
+  {
+    "prompt": "Which rom-com first-kiss setting feels sweetest?",
+    "options": [
+      "Under fairy lights",
+      "After a sunset walk",
+      "In a quiet garden",
+      "A spontaneous movie moment"
+    ]
+  },
+  {
+    "prompt": "What makes a first kiss feel right in a love story?",
+    "options": [
+      "Both feel ready",
+      "A sweet buildup",
+      "A quiet moment",
+      "When they ask first"
+    ]
+  },
+  {
+    "prompt": "What would make a crush's text stand out?",
+    "options": [
+      "A specific compliment",
+      "A hilarious comeback",
+      "A thoughtful question",
+      "An unexpected good-luck wish"
+    ]
+  },
+  {
+    "prompt": "Which type of flirting is actually charming?",
+    "options": [
+      "Witty banter",
+      "Shy smiles",
+      "Genuine compliments",
+      "Playful wordplay"
+    ]
+  },
+  {
+    "prompt": "What is the best response to a terrible pickup line?",
+    "options": [
+      "An even worse one",
+      "A laughing emoji",
+      "Rate it 2 out of 10",
+      "Pretend it worked"
+    ]
+  },
+  {
+    "prompt": "Which romantic movie trope wins?",
+    "options": [
+      "Slow burn",
+      "Accidental meet-cute",
+      "Opposites attract",
+      "Friends to something more"
+    ]
+  },
+  {
+    "prompt": "What makes a date memorable?",
+    "options": [
+      "Feeling understood",
+      "Laughing a lot",
+      "A thoughtful plan",
+      "A funny unexpected moment"
+    ]
+  },
+  {
+    "prompt": "Which compliment sounds the least cheesy?",
+    "options": [
+      "You make ordinary days fun",
+      "You notice the little things",
+      "Your laugh is contagious",
+      "You have excellent timing"
+    ]
+  },
+  {
+    "prompt": "What would be the cutest way to ask someone out?",
+    "options": [
+      "A handwritten note",
+      "A simple honest question",
+      "A clever invitation",
+      "A funny doodle"
+    ]
+  },
+  {
+    "prompt": "Which imaginary date sounds best?",
+    "options": [
+      "A bookstore cafe",
+      "A fair with games",
+      "A rooftop sunset",
+      "A picnic in the park"
+    ]
+  },
+  {
+    "prompt": "If a crush sends a meme at midnight, what is the vibe?",
+    "options": [
+      "Elite humor",
+      "They remembered me",
+      "Go to sleep already",
+      "Send a better meme"
+    ]
+  },
+  {
+    "prompt": "Which is the best kind of goodnight message?",
+    "options": [
+      "Sleep well",
+      "Tomorrow will be better",
+      "One last awful joke",
+      "A tiny heart"
+    ]
+  },
+  {
+    "prompt": "What's more attractive than a perfect selfie?",
+    "options": [
+      "Being kind to strangers",
+      "Keeping promises",
+      "Being able to apologize",
+      "Being curious"
+    ]
+  },
+  {
+    "prompt": "What makes a romantic gesture awkward in a good way?",
+    "options": [
+      "A nervous speech",
+      "An accidentally funny card",
+      "A tiny surprise",
+      "An embarrassed grin"
+    ]
+  },
+  {
+    "prompt": "Which fictional duo would you root for?",
+    "options": [
+      "Two witty rivals",
+      "Two shy friends",
+      "Two chaotic detectives",
+      "Two creative dreamers"
+    ]
+  },
+  {
+    "prompt": "Which is the best excuse for smiling at your phone?",
+    "options": [
+      "A clever joke",
+      "A message from a crush",
+      "An absurd sticker",
+      "A compliment you didn't expect"
+    ]
+  },
+  {
+    "prompt": "Pick a date-night dessert.",
+    "options": [
+      "Chocolate brownie",
+      "Ice cream sundae",
+      "Strawberry cake",
+      "Two cups of hot chocolate"
+    ]
+  },
+  {
+    "prompt": "What is your favorite kind of romantic story ending?",
+    "options": [
+      "A funny callback",
+      "A hopeful new beginning",
+      "A heartfelt confession",
+      "A quiet happy moment"
+    ]
+  },
+  {
+    "prompt": "Which small detail is most worth remembering?",
+    "options": [
+      "Favorite snack",
+      "Favorite song",
+      "Birthday",
+      "An important upcoming event"
+    ]
+  },
+  {
+    "prompt": "Which tiny act of kindness deserves a gold medal?",
+    "options": [
+      "Saving a seat",
+      "Sharing notes",
+      "Checking in before an exam",
+      "Remembering a small promise"
+    ]
+  },
+  {
+    "prompt": "What is a green flag in a crush?",
+    "options": [
+      "Respecting boundaries",
+      "Being honest",
+      "Having their own interests",
+      "Being kind when stressed"
+    ]
+  },
+  {
+    "prompt": "If someone needs space, what's the best reaction?",
+    "options": [
+      "Give them space",
+      "Ask what would help",
+      "Send a brief supportive message",
+      "Agree on when to catch up"
+    ]
+  },
+  {
+    "prompt": "Which is the best way to handle a misunderstanding?",
+    "options": [
+      "Ask what they meant",
+      "Explain calmly",
+      "Apologize if needed",
+      "Take a short break first"
+    ]
+  },
+  {
+    "prompt": "Pick a harmless couple nickname from a sitcom.",
+    "options": [
+      "The chaos duo",
+      "The snack thieves",
+      "The sleepyheads",
+      "The dramatic duo"
+    ]
+  },
+  {
+    "prompt": "What would make a handwritten card perfect?",
+    "options": [
+      "A terrible pun",
+      "A sincere note",
+      "A cute drawing",
+      "A shared memory"
+    ]
+  },
+  {
+    "prompt": "Which playful rivalry sounds funniest?",
+    "options": [
+      "Who makes better tea",
+      "Who has worse jokes",
+      "Who finds better memes",
+      "Who can stay awake longer"
+    ]
+  },
+  {
+    "prompt": "What kind of surprise is genuinely fun?",
+    "options": [
+      "A new playlist",
+      "A small handmade gift",
+      "A funny postcard",
+      "A surprise treat"
+    ]
+  },
+  {
+    "prompt": "Which text has the most main-character energy?",
+    "options": [
+      "Plot twist: I finished my homework",
+      "Today's episode was chaotic",
+      "Breaking news: I need snacks",
+      "The universe owes me a nap"
+    ]
+  },
+  {
+    "prompt": "Pick a spooky but funny date theme.",
+    "options": [
+      "A ghost-themed cafe",
+      "A mystery movie",
+      "A silly costume contest",
+      "A haunted-house board game"
+    ]
+  },
+  {
+    "prompt": "Which fake villain origin story is funniest?",
+    "options": [
+      "My toast landed butter-side down",
+      "The Wi-Fi stopped working",
+      "Someone ate the last samosa",
+      "My alarm rang on a holiday"
+    ]
+  },
+  {
+    "prompt": "What would a ghost say on a first date?",
+    "options": [
+      "Sorry, I have no body",
+      "I'm here for the boo-tiful view",
+      "I have a haunting sense of humor",
+      "Let's not ghost each other"
+    ]
+  },
+  {
+    "prompt": "What is the most dramatic minor inconvenience?",
+    "options": [
+      "One percent battery",
+      "A missing pen",
+      "A soggy biscuit",
+      "An untied shoelace"
+    ]
+  },
+  {
+    "prompt": "Choose a ridiculous apocalypse survival snack.",
+    "options": [
+      "Biscuits",
+      "Instant noodles",
+      "Chocolate",
+      "Chips"
+    ]
+  },
+  {
+    "prompt": "What's the best sarcastic response to a bad joke?",
+    "options": [
+      "I'm calling the pun police",
+      "A masterpiece of terrible comedy",
+      "Please return my last ten seconds",
+      "That deserves a slow clap"
+    ]
+  },
+  {
+    "prompt": "Which imaginary curse is funniest?",
+    "options": [
+      "Every chair squeaks",
+      "Every sneeze sounds musical",
+      "All socks mismatch",
+      "All autocorrects become puns"
+    ]
+  },
+  {
+    "prompt": "What would a vampire order at a cafe in a cartoon?",
+    "options": [
+      "Tomato juice",
+      "A midnight mocha",
+      "Garlic-free toast",
+      "A very dramatic tea"
+    ]
+  },
+  {
+    "prompt": "Which spooky compliment is the funniest?",
+    "options": [
+      "You're boo-tiful",
+      "You have unearthly taste in music",
+      "Your jokes are hauntingly good",
+      "You're a legend in the afterparty"
+    ]
+  },
+  {
+    "prompt": "Pick a dramatic title for a bad day.",
+    "options": [
+      "The Great Sock Disaster",
+      "Attack of the Homework",
+      "The Wi-Fi Betrayal",
+      "Revenge of the Alarm Clock"
+    ]
+  },
+  {
+    "prompt": "What is a funny harmless way to admit defeat in an argument?",
+    "options": [
+      "I surrender to the superior pun",
+      "Fine, you win this episode",
+      "I demand a snack break",
+      "My brain has logged out"
+    ]
+  },
+  {
+    "prompt": "Which silly secret talent would impress a crush?",
+    "options": [
+      "Remembering obscure facts",
+      "Making weird sound effects",
+      "Drawing tiny cartoons",
+      "Finding the perfect GIF"
+    ]
+  },
+  {
+    "prompt": "Choose the most adorable kind of awkwardness.",
+    "options": [
+      "Forgetting a word",
+      "Waving at the wrong person",
+      "Laughing at a silly pun",
+      "Tripping over a sentence"
+    ]
+  },
+  {
+    "prompt": "What would a perfect shared playlist be called?",
+    "options": [
+      "Main Character Moments",
+      "Certified Overthinkers",
+      "Soft Hours",
+      "Unexpectedly Good Songs"
+    ]
+  },
+  {
+    "prompt": "Which photo caption is best for a cute outing?",
+    "options": [
+      "Proof we left the house",
+      "A little adventure",
+      "The plot thickens",
+      "Snack mission accomplished"
+    ]
+  },
+  {
+    "prompt": "Which style of confession suits a fictional character best?",
+    "options": [
+      "Straightforward and sincere",
+      "A funny note",
+      "A quiet conversation",
+      "A song recommendation"
+    ]
+  },
+  {
+    "prompt": "Which fictional first-date disaster is funniest?",
+    "options": [
+      "Matching outfits by accident",
+      "Ordering a ridiculously spicy dish",
+      "Getting caught in light rain",
+      "Both forgetting the movie time"
+    ]
+  },
+  {
+    "prompt": "What makes a simple walk special?",
+    "options": [
+      "Easy conversation",
+      "A beautiful view",
+      "Unexpected jokes",
+      "A favorite street snack"
+    ]
+  },
+  {
+    "prompt": "What is the most wholesome flex?",
+    "options": [
+      "Making someone laugh",
+      "Learning a new skill",
+      "Staying calm",
+      "Remembering to say thanks"
+    ]
+  },
+  {
+    "prompt": "Which flower would make a nice little gift?",
+    "options": [
+      "Sunflower",
+      "Rose",
+      "Daisy",
+      "A handmade paper flower"
+    ]
+  },
+  {
+    "prompt": "Which is the best low-key way to show affection?",
+    "options": [
+      "A thoughtful check-in",
+      "A shared playlist",
+      "A sincere compliment",
+      "Offering help"
+    ]
+  },
+  {
+    "prompt": "What would make a surprise invitation enjoyable?",
+    "options": [
+      "A clear plan",
+      "A chance to say no",
+      "A funny message",
+      "Choosing the activity together"
+    ]
+  },
+  {
+    "prompt": "Which is the best way to celebrate a small achievement?",
+    "options": [
+      "A happy message",
+      "A favorite treat",
+      "A funny trophy drawing",
+      "A little congratulations card"
+    ]
+  },
+  {
+    "prompt": "What would a cute fictional love letter start with?",
+    "options": [
+      "You make me laugh",
+      "I have a confession",
+      "Dear fellow snack enthusiast",
+      "I hope this makes you smile"
+    ]
+  },
+  {
+    "prompt": "Pick a romantic atmosphere from a movie.",
+    "options": [
+      "Rain against the windows",
+      "A street lit by lanterns",
+      "A garden in spring",
+      "A quiet moonlit terrace"
+    ]
+  },
+  {
+    "prompt": "Which is the most underrated charming habit?",
+    "options": [
+      "Listening without interrupting",
+      "Laughing at yourself",
+      "Saying please and thank you",
+      "Keeping your word"
+    ]
+  },
+  {
+    "prompt": "What kind of surprise message is most likely to get a reply?",
+    "options": [
+      "A clever question",
+      "A ridiculous pun",
+      "A thoughtful wish",
+      "A cute illustration"
+    ]
+  },
+  {
+    "prompt": "Which is the best way to respond when someone is nervous?",
+    "options": [
+      "Let them take their time",
+      "Offer encouragement",
+      "Ask if they'd like help",
+      "Make a gentle joke if welcome"
+    ]
+  },
+  {
+    "prompt": "What's your favorite kind of banter?",
+    "options": [
+      "Quick comebacks",
+      "Absurd hypotheticals",
+      "Terrible puns",
+      "Dry humor"
+    ]
+  },
+  {
+    "prompt": "Which fictional couple's inside joke would be funniest?",
+    "options": [
+      "A potato with a name",
+      "A made-up secret handshake",
+      "A cursed alarm tone",
+      "A dramatic catchphrase"
+    ]
+  },
+  {
+    "prompt": "Choose a cute rainy-day plan.",
+    "options": [
+      "Browse a bookshop",
+      "Make hot chocolate",
+      "Watch a silly movie",
+      "Draw little cartoons"
+    ]
+  },
+  {
+    "prompt": "What kind of romantic gesture feels overrated?",
+    "options": [
+      "Huge public declarations",
+      "Expensive gifts",
+      "Perfect matching outfits",
+      "Elaborate surprise plans"
+    ]
+  },
+  {
+    "prompt": "Which harmless thing would be funniest to accidentally match?",
+    "options": [
+      "Phone wallpapers",
+      "Terrible jokes",
+      "Favorite snacks",
+      "The same silly phrase"
+    ]
+  },
+  {
+    "prompt": "What's a good way to end a cute date in a story?",
+    "options": [
+      "Say it was lovely",
+      "Make plans for another day",
+      "Share one last joke",
+      "Ask for a goodnight hug if welcome"
+    ]
+  },
+  {
+    "prompt": "Which is the best compliment for someone's sense of humor?",
+    "options": [
+      "Your timing is perfect",
+      "You make me laugh at nothing",
+      "That joke was criminally bad",
+      "You should write a sitcom"
+    ]
+  },
+  {
+    "prompt": "What makes two characters fun to watch together?",
+    "options": [
+      "Their clever banter",
+      "Their mutual respect",
+      "Their funny differences",
+      "How they encourage each other"
+    ]
+  }
+]);
+// Never reorder older question IDs: existing matches refer to their original indices.
+const EXTRA_START=QUESTIONS.length;
+QUESTIONS.push(...EXTRA_VIBE_QUESTIONS);
+export const ACTIVE_QUESTION_COUNT=QUESTIONS.length-VIBE_QUESTION_START;
+const ACTIVE_IDS=Array.from({length:ACTIVE_QUESTION_COUNT},(_,i)=>i+VIBE_QUESTION_START);
+export type QuizState={id:string;questions:number[];round:number;answers:(number|null)[][];complete:boolean;usedQuestions?:number[]};
+const validQuestion=(id:number)=>Number.isInteger(id)&&id>=VIBE_QUESTION_START&&id<QUESTIONS.length;
+// One bounded random buffer per draw; no per-question network calls or random allocations.
+function shuffle(pool:number[]){
+ const random=crypto.getRandomValues(new Uint32Array(pool.length));
+ for(let i=pool.length-1;i>0;i--){const j=Math.floor(random[i]/4294967296*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+ return pool;
+}
+// Prefer different scenario families within a match. When near exhaustion,
+// use the remaining IDs even if their themes overlap. No unused ID is skipped
+// permanently and no repeated ID enters a match.
+function takeVaried(pool:number[],count:number,already:number[]=[]):number[]{
+ const family=(id:number)=>id<EXTRA_START?`legacy-${id}`:`family-${Math.floor((id-EXTRA_START)/100)}`;
+ const themes=new Set(already.map(family));const chosen:number[]=[];const deferred:number[]=[];
+ for(const id of shuffle(pool)){
+  const f=family(id);
+  if(themes.has(f)){deferred.push(id);continue;}
+  chosen.push(id);themes.add(f);
+  if(chosen.length===count)return chosen;
+ }
+ return chosen.concat(deferred.slice(0,count-chosen.length));
+}
+export function newQuiz(previous?:QuizState):QuizState {
+ // The same versioned D1 game row stores the deck and history atomically.
+ const last=new Set((previous?.questions??[]).filter(validQuestion));
+ const used=new Set([...(previous?.usedQuestions??[]),...last].filter(validQuestion));
+ const questions=takeVaried(ACTIVE_IDS.filter(id=>!used.has(id)),ROUND_COUNT);
+ if(questions.length<ROUND_COUNT){
+  // Exhaust unused questions first. Carry the boundary match into the new
+  // cycle, excluding the previous match from the immediate draw.
+  used.clear();
+  const selected=new Set(questions);
+  questions.push(...takeVaried(ACTIVE_IDS.filter(id=>!last.has(id)&&!selected.has(id)),ROUND_COUNT-questions.length,questions));
+ }
+ questions.forEach(id=>used.add(id));
+ return {id:crypto.randomUUID(),questions,usedQuestions:[...used],round:0,answers:Array.from({length:ROUND_COUNT},()=>[null,null]),complete:false};
 }
 export function answerQuiz(q:QuizState,side:number,action:any):void {
  if(q.complete||action.type!=='answer'||action.quizId!==q.id||action.round!==q.round||!Number.isInteger(action.choice)||action.choice<0||action.choice>=QUESTIONS[q.questions[q.round]].options.length||q.answers[q.round][side]!==null)throw new Error('Invalid quiz answer.');
